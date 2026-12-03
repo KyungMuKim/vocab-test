@@ -187,7 +187,8 @@ const CONFIG = {
      내신 오답풀은 복습 칸(item_type "wrong")으로 저장 → 신규 점수와 따로 집계.
      (2026-11-26 오전, Dean 최종) 유인물 단어(naesin_ee.json의 hs에 그 학교가 있는 단어) = 영영, 나머지 블루프린트 단어 = 한영(한글 뜻 → 영어).
      신규 newCount(40) = 유인물 단어 우선(handoutFirst: 유인물 수÷div를 min~max로) + 모자란 만큼 블루프린트 단어. 유인물이 없는 학교는 40문항 전부 블루프린트(한영).
-     ds:{학교:정의} = 그 학교 유인물의 영영풀이(같은 단원을 쓰는 다른 학교에는 안 보임) → '학교 제공' 표시. */
+     ds:{학교:정의} = 그 학교 유인물의 영영풀이(같은 단원을 쓰는 다른 학교에는 안 보임) → '학교 제공' 표시.
+     (2026-12-03, Dean) 목일중 Lesson 7 유인물 「Word List 영영」 20단어 추가(unit 947, hs:목일·sp:1, 뜻풀이는 학교 원문) → 목일도 유인물 20(영영) 우선 + 블루프린트 20(한영). */
   EXAM_EE: { active: true, fromKST: "2026-11-20", cap: 60, reviewMax: 0, newCount: 40, wrongPool: true, handoutFirst: { div: 3, min: 20, max: 40 }, hintChars: 1,
     schoolByName: { "김규현":"신서", "이은솔":"신서", "주현우":"신서", "엄선우":"목일", "황서율":"목일", "이민정":"목일", "강준호":"신남", "박서진":"목동", "신예지":"광명", "홍서연":"광명" },
     unitsBySchool: { "신서":[963,964], "목일":[947,948], "신남":[957,958], "목동":[956,957,958], "광명":[965,966,967,968] },
@@ -331,7 +332,7 @@ const eeView = (r, school) => { if(!r) return null; const x = school && (r.ds||{
 let EE_DATA = null;
 async function loadEE(){
   if(EE_DATA) return EE_DATA;
-  try{ const r = await fetch("naesin_ee.json?v=20261126c"); EE_DATA = await r.json(); }
+  try{ const r = await fetch("naesin_ee.json?v=20261203a"); EE_DATA = await r.json(); }
   catch(e){ return { units:{}, words:{} }; }   // 실패 시 캐시하지 않음 — 다음 호출에 재시도. 문항은 한글 뜻 제시로 대체됨
   return EE_DATA;
 }
