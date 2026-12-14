@@ -176,7 +176,7 @@ const CONFIG = {
                         "2026-10-08": { names: ["김규현","이은솔","주현우","신예지","홍서연","박서진","강준호","황서율","엄선우"], reviewMax: 40 } },  // 10/8(목): 강준호 합류 + 목일 황서율·엄선우도 복습만 (Dean 2026-10-06)
   /* ===== 복습만 기간 (2026-11-17, Dean): 2학기 기말 내신기간 — fromKST부터 통합반(class_day)은 신규 없이 능률보카 복습풀만 =====
      끄는 법: untilKST에 마지막 날짜("YYYY-MM-DD")를 넣거나 이 줄을 null로. 진도(covered)는 소모되지 않아 재개 시 신규 단원이 그대로 이어짐. */
-  REVIEW_ONLY_FROM: { fromKST: "2026-11-17", untilKST: null, classDay: "화", reviewMax: 40 },
+  REVIEW_ONLY_FROM: { fromKST: "2026-11-17", untilKST: null, classDay: "화", classDays: ["화","8Har","8Stan"], reviewMax: 40 },  // 2026-12-14 학년업 분반: 기존 통합반(화) = 8Har·8Stan 으로 나뉨 → classDays 로 같은 규칙 유지
   /* ===== 기말 내신모드: 전범위 영영풀이 시험 (2026-11-20, Dean) =====
      학교반(schoolByName)은 한 시험 cap(60)문항 = 내신 전범위 영영풀이(cap − reviewMax = 40) + 능률보카 복습풀(reviewMax 20, 기존 영→한).
      내신 문항: 영어 뜻풀이(naesin_ee.json의 d)를 보고 영어 단어 쓰기 + 첫 글자 힌트. 학교 유인물이 준 정의는 sp:1 → 화면에 '학교 제공' 표시.
@@ -189,11 +189,24 @@ const CONFIG = {
      신규 newCount(40) = 유인물 단어 우선(handoutFirst: 유인물 수÷div를 min~max로) + 모자란 만큼 블루프린트 단어. 유인물이 없는 학교는 40문항 전부 블루프린트(한영).
      ds:{학교:정의} = 그 학교 유인물의 영영풀이(같은 단원을 쓰는 다른 학교에는 안 보임) → '학교 제공' 표시.
      (2026-12-03, Dean) 목일중 Lesson 7 유인물 「Word List 영영」 20단어 추가(unit 947, hs:목일·sp:1, 뜻풀이는 학교 원문) → 목일도 유인물 20(영영) 우선 + 블루프린트 20(한영). */
-  EXAM_EE: { active: true, fromKST: "2026-11-20", cap: 60, reviewMax: 0, newCount: 40, wrongPool: true, handoutFirst: { div: 3, min: 20, max: 40 }, hintChars: 1,
+  EXAM_EE: { active: true, bannerSchools: ["신서"],  /* 2026-12-14 Dean: 첫 화면에 내신 단어시험 배너를 따로 띄울 학교 — untilBySchool(시험 마지막 날)이 지나면 배너 자동 숨김 */ fromKST: "2026-11-20", cap: 60, reviewMax: 0, newCount: 40, wrongPool: true, handoutFirst: { div: 3, min: 20, max: 40 }, hintChars: 1,
     schoolByName: { "김규현":"신서", "이은솔":"신서", "주현우":"신서", "엄선우":"목일", "황서율":"목일", "이민정":"목일", "강준호":"신남", "박서진":"목동", "신예지":"광명", "홍서연":"광명" },
     unitsBySchool: { "신서":[963,964], "목일":[947,948], "신남":[957,958], "목동":[956,957,958], "광명":[965,966,967,968] },
     untilBySchool: { "신서":"2026-12-17", "목일":"2026-12-09", "신남":"2026-12-09", "목동":"2026-12-11", "광명":"2026-12-09" } },
   CLASS_DOW_RULE_FROM: "2026-10-09",  // 통합반 요일 기준 전환일(2026-10-08 Dean): 이 날짜(KST)부터 화=신규 2단원·그 외 요일=1단원 (회차 parity 폐기 — 시험기간 동안 학생별 회차가 흩어짐). 10/8(목) 복습만 시험엔 영향 없음
+  /* ===== 반 코드 (2026-12-14, Dean): 학년업 분반 =====
+     8Har·8Stan = 중2 Harvard·Stanford(화목) — 기존 통합반 "화"와 같은 규칙(화요일 신규 2단원·그 외 1단원, 복습만 기간 등).
+     7Har·7Stan = 중1 Harvard·Stanford(월금) — 월요일 신규 2단원·그 외 1단원(중2반 규칙을 요일만 바꿔 적용).
+     반 통계(roundStats)는 class_day 가 같은 학생끼리만 비교하므로 반별로 따로 집계됨. "화"는 실험용 계정만 남음. */
+  TUE_CLASSES: ["화","8Har","8Stan"],
+  MON_CLASSES: ["7Har","7Stan"],
+  /* ===== 공통 진단고사 (2026-12-14, Dean): 중1·중2 Har/Stan 첫 수업(12/14 월·12/15 화) =====
+     dates(KST)에 classDays 학생이 시험을 열면 정규 시험 대신 wordIds 50단어(능률보카 1~60단원에서 한 번 뽑아 고정)를 출제 — 모두 같은 단어, 순서만 학생별로 섞임.
+     기존 학생은 그 회차 번호(N회차)로, 응시 0건인 신규 학생은 0회차로 저장(new_units=[] · 전 문항 item_type "new" → new_score/50).
+     한 번 응시하면(isCommonDiagAtt) 다시 나오지 않고 정규 흐름으로 복귀. dates 가 지나면 자동 소거. 반 통계는 공통 진단 응시자끼리(같은 반) 비교.
+     "화"는 실험용 계정 미리보기용. 내신 배너(EXAM_EE.bannerSchools)로 들어온 응시는 이 분기를 건너뜀. */
+  COMMON_DIAG: { dates: ["2026-12-14","2026-12-15"], classDays: ["7Har","7Stan","8Har","8Stan","화"],
+    wordIds: [266,615,190,1281,64,1254,1222,1,394,631,534,1211,9,289,415,856,5,576,833,1273,14,1130,1337,115,501,915,1317,1115,662,383,198,1121,1338,1470,753,890,233,1230,872,819,1496,1267,987,1460,22,1064,1015,698,1118,732] },
   EXAM_UNIT_MIN: 940,               // 이 값 이상 unit = 내신 단어장 세트 — SR/복습풀/probe에서 제외
   RECENT_WARN_MIN: 30,              // 최근 N분 내 응시 기록 있으면 경고
   EXCLUDE_NAMES: ["실험용","실험","테스트","test","딘","안성민","서승원","신지환","김준엽","김민서"]  // 반 통계에서 제외할 계정 (개인수업 학생 전원 — 2026-08-10 신지환·김준엽 추가, Dean: 둘 다 개인수업)
@@ -353,18 +366,23 @@ const fmtDate = d => new Date(d).toLocaleString("ko-KR",{month:"numeric",day:"nu
 const UNIT_NAME = { 981:"워드마스터 문장 빈칸", 801:"워드마스터 DAY 01", 802:"워드마스터 DAY 02", 803:"워드마스터 DAY 03", 804:"워드마스터 DAY 04", 805:"워드마스터 DAY 05", 963:"기말 6단원", 964:"기말 7단원", 947:"기말 7과", 948:"기말 8과", 956:"기말 5과", 957:"기말 6과", 958:"기말 7과", 965:"기말 5과", 966:"기말 6과", 967:"기말 7과", 968:"기말 8과", 941:"내신 5과", 942:"내신 6과", 943:"내신 5과(유인물)", 944:"내신 6과(유인물)", 951:"내신 4과", 952:"내신 5과", 961:"내신 4과", 962:"내신 5과", 971:"수능완성 단어장 1권", 972:"수능완성 단어장 2권", 991:"기말 5과", 992:"기말 7과", 993:"기말 8과" };  // 시험기간 내신 단어장 표기(학생 화면)
 const unitName = u => UNIT_NAME[u] || (u + "단원");
 const unitNames = arr => ((arr||[]).length ? (arr).map(unitName).join(", ") : "복습만");
-const classLabel = d => (d==="화"||d==="목") ? "씨앤씨 중1 Stan반" : d==="면접" ? "면접반" : d==="WM" ? "워드마스터" : (d==="개인"||d==="화목"||d==="월금") ? "개인" : (d||"");  // 화목(신지환)·월금(김준엽)도 개인수업 — 화면 표기는 '개인'으로 통일(2026-08-10, Dean). ※class_day 원문 값은 buildTest 신규단원 수 분기에 쓰이므로 DB에서 바꾸지 말 것
+const classLabel = d => d==="8Har" ? "씨앤씨 중2 Har반" : d==="8Stan" ? "씨앤씨 중2 Stan반" : d==="7Har" ? "씨앤씨 중1 Har반" : d==="7Stan" ? "씨앤씨 중1 Stan반" : (d==="화"||d==="목") ? "씨앤씨 Stan반(구)" : d==="면접" ? "면접반" : d==="WM" ? "워드마스터" : (d==="개인"||d==="화목"||d==="월금") ? "개인" : (d||"");  // 화목(신지환)·월금(김준엽)도 개인수업 — 화면 표기는 '개인'으로 통일(2026-08-10, Dean). ※class_day 원문 값은 buildTest 신규단원 수 분기에 쓰이므로 DB에서 바꾸지 말 것
 function err(e){ alert("오류: " + (e.message||e)); throw e; }
 /* 진단고사 여부: new_units가 비어있으면 진단고사 */
-const isDiag = a => ((a && (a.new_units||a.newUnits)) || []).length === 0 && (a.round===0 || a.round===undefined);
+const kstDate = t => new Date(new Date(t).getTime() + 9*3600*1000).toISOString().slice(0,10);
+const isTueClass = d => (CONFIG.TUE_CLASSES || ["화"]).includes(d);
+/* 공통 진단고사 응시 기록 여부(2026-12-14): 지정 날짜(KST) · 신규 단원 없음 · 신규 문항 수 = 공통 단어 수 */
+const isCommonDiagAtt = a => { const c = CONFIG.COMMON_DIAG; return !!(c && a && a.taken_at && ((a.new_units||[]).length === 0) && a.new_total === c.wordIds.length && c.dates.includes(kstDate(a.taken_at))); };
+const isDiag = a => ((a && (a.new_units||a.newUnits)) || []).length === 0 && (a.round===0 || a.round===undefined || a.diag === true || isCommonDiagAtt(a));
 const roundLabel = a => isDiag(a) ? "진단고사" : (a.round === 0 ? "진단+신규" : (a.round)+"회차");
 const newLabel = a => isDiag(a) ? "진단" : "신규";
 
 /* ===== 진행 중 시험 임시저장 (새로고침·실수 대비) ===== */
-const draftKey = id => "vtdraft_" + id;
+let NAESIN = false;   // 내신 단어시험 배너로 들어온 응시(2026-12-14) — home()에서 초기화
+const draftKey = id => "vtdraft_" + id + (NAESIN ? "_ns" : "");
 function saveDraft(){
   try{ localStorage.setItem(draftKey(S.student.id), JSON.stringify({
-    round:S.test.round, newUnits:S.test.newUnits, diag:!!S.test.diag, diagPlus:!!S.test.diagPlus,
+    round:S.test.round, newUnits:S.test.newUnits, diag:!!S.test.diag, commonDiag:!!S.test.commonDiag, diagPlus:!!S.test.diagPlus,
   koen:!!S.test.koen, koenHint:S.test.koenHint||1, exam:!!S.test.exam, examCrew:!!S.test.examCrew, eedef:!!S.test.eedef, ee:!!S.test.ee,
     queue:S.queue, answers:S.answers, idx:S.idx, maxIdx:S.maxIdx||0, ts:Date.now(), name:S.student.name
   })); }catch(e){}
@@ -432,7 +450,7 @@ async function loadHistory(studentId){
     const st = state[it.en] || (state[it.en] = { en: it.en, word_id: it.word_id, unit: it.unit, streak: 0, lastRound: 0, miss: 0, n: 0, known: false });
     if(it.word_id) st.word_id = it.word_id;
     /* 원래 알던 단어: 첫 노출(진단 or 전범위 probe)에서 바로 정답 → KNOWN_INTERVAL(3개월) 적용 */
-    st.known = (st.n === 0 && it.correct && ((roundOf[it.attempt_id] === 0 && pureDiag[it.attempt_id]) || it.item_type === "random"));
+    st.known = (st.n === 0 && it.correct && ((roundOf[it.attempt_id] === 0 && pureDiag[it.attempt_id]) || (pureDiag[it.attempt_id] && it.item_type === "new") || it.item_type === "random"));  // 신규 단원 없는 attempt의 "new" 문항 = 진단(공통 진단고사는 0회차가 아닐 수 있음, 2026-12-14)
     st.n++;
     st.lastRound = effRoundOf[it.attempt_id];
     if(it.correct) st.streak++;
@@ -446,7 +464,8 @@ async function loadHistory(studentId){
 }
 
 /* 다음 시험 구성 */
-async function buildTest(student, hist){
+async function buildTest(student, hist, opts){
+  const _opts = opts || {};
   /* 진도 동기화(CATCHUP_BY_ID): 결시로 회차가 밀린 학생의 회차 번호를 당기고, 건너뛴 단원을 신규 출제에서 제외 */
   const _cu = (CONFIG.CATCHUP_BY_ID||{})[student.id] || {};
   const _skip = _cu.skipUnits || [];
@@ -455,6 +474,15 @@ async function buildTest(student, hist){
   const _wm = (student.class_day === "WM") ? (CONFIG.WM || { unitMin:801, unitMax:805, nCount:1, diagAll:true }) : null;
   const _uLo = _wm ? _wm.unitMin : 1;
   const _uHi = _wm ? _wm.unitMax : CONFIG.MAX_UNIT;
+
+  /* ===== 공통 진단고사(COMMON_DIAG, 2026-12-14): 지정 날짜·지정 반은 고정 50단어 — 이미 응시했으면 건너뜀 ===== */
+  const _cd = CONFIG.COMMON_DIAG;
+  if(_cd && !_opts.naesin && !_wm && _cd.dates.includes(kstDate(Date.now())) && _cd.classDays.includes(student.class_day) && !hist.attempts.some(isCommonDiagAtt)){
+    const { data: _cdw, error: _cde } = await sb.from("words").select("id,en,ko,unit").in("id", _cd.wordIds);
+    if(_cde) err(_cde);
+    const _cdi = shuffle(_cdw||[]).map(w => ({ word_id:w.id, en:w.en, ko:w.ko, unit:w.unit, type:"new" }));
+    if(_cdi.length) return { round, newUnits: [], items: _cdi, review: [], diag: true, commonDiag: true };
+  }
 
   /* ===== 문장 빈칸 시험(CLOZE_BY_ID): 기간 내 응시는 전부 이 형식 — 문장 순서만 섞고, 한 문장의 빈칸들은 연달아 출제 ===== */
   const _cz = (CONFIG.CLOZE_BY_ID||{})[student.id];
@@ -575,7 +603,7 @@ async function buildTest(student, hist){
   const _exSchool = _emLive ? (_em.schoolByName||{})[student.name] : null;
   const _exOn = _emLive && (_exCrew || !!_exSchool);
   const _roF = CONFIG.REVIEW_ONLY_FROM;
-  const _roFOn = !!_roF && student.class_day === _roF.classDay && _todayKST >= _roF.fromKST && (!_roF.untilKST || _todayKST <= _roF.untilKST);  // 복습만 기간(2026-11-17~)
+  const _roFOn = !!_roF && (_roF.classDays ? _roF.classDays.includes(student.class_day) : student.class_day === _roF.classDay) && _todayKST >= _roF.fromKST && (!_roF.untilKST || _todayKST <= _roF.untilKST);  // 복습만 기간(2026-11-17~)
   const _roCfg = _roFOn ? _roF : (CONFIG.REVIEW_ONLY_BY_DATE||{})[_todayKST];
   /* 기말 내신모드(EXAM_EE, 2026-11-20): 학교반은 전범위 영영 + 복습 20 */
   const _ee = CONFIG.EXAM_EE || {};
@@ -601,15 +629,16 @@ async function buildTest(student, hist){
     if(student.name === "서승원" && round >= 22) nCount = (round % 2 === 0) ? 1 : 2;  // 서승원 parity 재반전(2026-11-02, Dean): 기말 특별시험 종료 후 능률보카 복귀 — 22차(11/6 금)=[28] 1단원, 23차(월)=[29,30] 2단원. 금 1·월 2 규칙 유지
   } else {                                    // 화/목 통합반: 시험 당일이 화요일이면 신규 2단원, 그 외 1단원
     nCount = (round % 2 === 0) ? 2 : 1;  // 통합반: 반 진도(회차) 기준 — 짝수회차=화=2단원, 홀수회차=목=1단원 (결시로 다른 요일에 봐도 반과 동일 범위)
-    if(student.class_day === "화" && round >= 8) nCount = (round % 2 === 0) ? 1 : 2;  // 통합반 parity 반전(2026-08-06~, Dean): 7/30(목) 방학 결강으로 반 달력이 한 칸 밀림 → 8차부터 짝수회차=목=1단원·홀수회차=화=2단원. 8차(8/6 목)=[11], 9차(화)=[12,13], 10차(목)=[14] … (round<8 결시 보강은 기존 parity 그대로)
-    if(student.class_day === "화" && round >= 12) nCount = (round % 2 === 0) ? 2 : 1;  // 통합반 parity 재반전(2026-08-20~, Dean): 8/20(목)이 진단평가라 단어시험 결강 → 반 달력이 또 한 칸 밀림. 12차부터 짝수회차=화=2단원·홀수회차=목=1단원. 12차(8/25 화)=[17,18], 13차(목)=[19], 14차(화)=[20,21] …
-    if(student.class_day === "화" && round === 16) nCount = 1;  // 통합반 16차(2026-09-08 화) 1회 예외(Dean 지시): 화요일이지만 신규 1단원만 → 16차=[23]. parity 규칙은 그대로라 17차(목)=[24] 1단원, 18차(화)=[25,26] 2단원으로 복귀(진도만 한 단원 늦춰짐).
-    if(student.class_day === "화" && CONFIG.CLASS_DOW_RULE_FROM && _todayKST >= CONFIG.CLASS_DOW_RULE_FROM) nCount = (dowKST === 2) ? 2 : 1;  // 통합반 요일 기준(2026-10-09~, Dean): 화요일=2단원, 그 외=1단원. 10/13(화)=[25,26], 10/15(목)=[27] … 위 parity 줄들을 덮어씀
+    if(isTueClass(student.class_day) && round >= 8) nCount = (round % 2 === 0) ? 1 : 2;  // 통합반 parity 반전(2026-08-06~, Dean): 7/30(목) 방학 결강으로 반 달력이 한 칸 밀림 → 8차부터 짝수회차=목=1단원·홀수회차=화=2단원. 8차(8/6 목)=[11], 9차(화)=[12,13], 10차(목)=[14] … (round<8 결시 보강은 기존 parity 그대로)
+    if(isTueClass(student.class_day) && round >= 12) nCount = (round % 2 === 0) ? 2 : 1;  // 통합반 parity 재반전(2026-08-20~, Dean): 8/20(목)이 진단평가라 단어시험 결강 → 반 달력이 또 한 칸 밀림. 12차부터 짝수회차=화=2단원·홀수회차=목=1단원. 12차(8/25 화)=[17,18], 13차(목)=[19], 14차(화)=[20,21] …
+    if(isTueClass(student.class_day) && round === 16) nCount = 1;  // 통합반 16차(2026-09-08 화) 1회 예외(Dean 지시): 화요일이지만 신규 1단원만 → 16차=[23]. parity 규칙은 그대로라 17차(목)=[24] 1단원, 18차(화)=[25,26] 2단원으로 복귀(진도만 한 단원 늦춰짐).
+    if(isTueClass(student.class_day) && CONFIG.CLASS_DOW_RULE_FROM && _todayKST >= CONFIG.CLASS_DOW_RULE_FROM) nCount = (dowKST === 2) ? 2 : 1;  // 통합반 요일 기준(2026-10-09~, Dean): 화요일=2단원, 그 외=1단원. 10/13(화)=[25,26], 10/15(목)=[27] … 위 parity 줄들을 덮어씀
     if(student.class_day === "화목") nCount = (round % 2 === 0) ? 3 : 2;  // 화목반(신지환, 2026-08-05~, Dean): 목=신규 2단원·화=3단원 — 회차 parity(홀=목=2/짝=화=3)로 구현해 보강 요일 무관. r1(목)=[1,2], r2(화)=[3,4,5], r3(목)=[6,7] …
     if(student.class_day === "화목" && round >= 12) nCount = 3;  // 화목반(신지환) 상시 3단원 고정(2026-11-05~, Dean): 12차부터 요일·parity 무관 매 회차 신규 3단원. r12=[26,27,28], r13=[29,30,31] … 위 parity 줄을 덮어씀
     if(student.class_day === "화목" && round === 14) nCount = 2;  // 신지환 14차(2026-11-12 목) 1회 예외(Dean 2026-11-11): 이번 주 목·금 연속 수업이라 신규 2단원만 → 14차=[32,33] + 복습풀. 15차부터 상시 3단원 규칙 그대로(=[34,35,36])
     if(student.class_day === "화목" && round === 15) nCount = 2;  // 신지환 15차(2026-11-13 금)도 예외(Dean 2026-11-12): 목·금 연속 수업이라 신규 2단원 → 15차=[34,35] + 복습풀. 16차부터 상시 3단원(=[36,37,38])
     if(student.class_day === "화목" && round >= 16) nCount = 2;  // 신지환 매 수업 신규 2단원 고정(Dean 2026-11-14): 16차부터 요일·parity 무관 매 회차 2단원. r16=[36,37], r17=[38,39] … 위 3단원 줄을 덮어씀
+    if((CONFIG.MON_CLASSES||[]).includes(student.class_day)) nCount = (dowKST === 1) ? 2 : 1;  // 중1 Har·Stan(월금, 2026-12-14~): 월요일=신규 2단원, 그 외(금)=1단원 — 중2반(화=2·목=1) 규칙을 요일만 바꿔 적용. 12/18(금)=[1], 12/21(월)=[2,3] …
     if(student.class_day === "월금") nCount = 3;  // 월금반(김준엽, 2026-08-10~, Dean): 매 회차 신규 3단원 고정(요일·parity 무관). r1(금)=[1,2,3], r2(월)=[4,5,6], r3(금)=[7,8,9] …
   }
   const remaining = [];
@@ -744,16 +773,25 @@ function statBlock(cohort, myId, f){
 }
 /* att: attempt 레코드, day: 학생 반(요일). 같은 회차·같은 반 계정만 비교. */
 async function roundStats(att, day){
-  const { data: peers, error } = await sb.from("attempts")
-    .select("id,round,new_units,new_score,new_total,rev_score,rev_total,students(name,class_day,active)")
-    .eq("round", att.round);
+  /* 공통 진단고사(2026-12-14): 학생마다 회차 번호가 달라도 공통 진단 응시자끼리 비교 */
+  const _isCD = isCommonDiagAtt(att);
+  const _sel = "id,round,new_units,new_score,new_total,rev_score,rev_total,taken_at,students(name,class_day,active)";
+  let peers, error;
+  if(_isCD){
+    const _cdc = CONFIG.COMMON_DIAG, _ds = _cdc.dates.slice().sort();
+    ({ data: peers, error } = await sb.from("attempts").select(_sel)
+      .gte("taken_at", _ds[0] + "T00:00:00+09:00").lte("taken_at", _ds[_ds.length-1] + "T23:59:59+09:00").eq("new_total", _cdc.wordIds.length));
+    if(peers) peers = peers.filter(isCommonDiagAtt);
+  } else {
+    ({ data: peers, error } = await sb.from("attempts").select(_sel).eq("round", att.round));
+  }
   if(error || !peers) return null;
   const ex = CONFIG.EXCLUDE_NAMES;
   /* 0회차는 순수 진단고사와 '진단+신규'(중도 합류)를 섞어 비교하지 않음 — 만점 기준이 달라 평균이 왜곡됨 */
   const _pd = a => ((a.new_units||[]).length === 0);
   const cohort = peers.filter(p => p.students && p.students.class_day===day && p.students.active!==false
     && !ex.some(nm => (p.students.name||"").includes(nm))
-    && (att.round !== 0 || _pd(p) === _pd(att)));
+    && (_isCD || att.round !== 0 || _pd(p) === _pd(att)));
   if(!cohort.length) return null;
   const out = { n: cohort.length };
   out.new = statBlock(cohort, att.id, p=>p.new_score);           // 신규: 정답 개수 기준
@@ -765,14 +803,41 @@ async function roundStats(att, day){
 }
 
 /* ================= 학생 화면 ================= */
+/* 내신 단어시험 배너에 띄울 학교: EXAM_EE.bannerSchools 중 시험 마지막 날(untilBySchool)이 안 지난 학교 */
+function naesinBannerSchools(){
+  const ee = CONFIG.EXAM_EE || {}, today = kstDate(Date.now());
+  if(!ee.active || (ee.fromKST && today < ee.fromKST)) return [];
+  return (ee.bannerSchools || []).filter(sc => !(ee.untilBySchool||{})[sc] || today <= ee.untilBySchool[sc]);
+}
+const _mdK = d => { const m = String(d||"").match(/^\d{4}-(\d{2})-(\d{2})$/); return m ? (Number(m[1]) + "/" + Number(m[2])) : ""; };
+/* 내신 단어시험 배너 → 해당 학교 학생 이름만 보여 줌. 여기서 고른 응시는 공통 진단고사를 건너뛰고 내신모드(EXAM_EE)로 출제 */
+window.naesinHome = async function(){
+  NAESIN = true;
+  const ee = CONFIG.EXAM_EE || {}, schools = naesinBannerSchools();
+  app.innerHTML = `<div class="card"><h1>내신 단어시험 📗</h1><div class="sub">불러오는 중...</div></div>`;
+  const { data: students, error } = await sb.from("students").select("*").eq("active", true).order("name");
+  if(error) err(error);
+  const list = (students||[]).filter(s => schools.includes((ee.schoolByName||{})[s.name]));
+  app.innerHTML = `
+   <div class="card">
+     <h1>내신 단어시험 📗</h1>
+     <div class="sub">${schools.map(sc => esc(sc) + "중 (" + _mdK((ee.untilBySchool||{})[sc]) + "까지)").join(" · ")} — 이름을 선택하세요</div>
+     ${list.map(s=>`<button class="student-btn" style="background:#dcfce7" onclick='pickStudent(${JSON.stringify(s)})'>${esc(s.name)}</button>`).join("") || '<div class="pill">지금은 내신 단어시험 대상 학생이 없어요.</div>'}
+     <div class="row"><button class="btn-ghost btn-sm" onclick="home()">← 단어시험 첫 화면으로</button></div>
+   </div>`;
+};
 async function home(){
+  NAESIN = false;
   app.innerHTML = `<div class="card"><h1>단어시험 🧠</h1><div class="sub">불러오는 중...</div></div>`;
+  const _nbs = naesinBannerSchools(), _nee = CONFIG.EXAM_EE || {};
+  const _nBanner = _nbs.length ? `<button onclick="naesinHome()" style="display:block; width:100%; text-align:left; background:#dcfce7; color:#166534; border:2px solid #86efac; border-radius:12px; padding:12px 14px; margin:10px 0 12px; font-size:1rem; font-weight:700; cursor:pointer">📗 ${_nbs.map(sc => esc(sc) + "중").join(" · ")} 내신 단어시험 보러 가기 →<br><span class="small" style="font-weight:400">${_nbs.map(sc => esc(sc) + "중 학생은 " + _mdK((_nee.untilBySchool||{})[sc]) + "까지 여기에서 내신 단어시험을 볼 수 있어요.").join(" ")}</span></button>` : "";
   let { data: students, error } = await sb.from("students").select("*").eq("active", true).neq("track","interview").order("name");
   if(error) ({ data: students, error } = await sb.from("students").select("*").eq("active", true).order("name"));
   if(error) err(error);
   app.innerHTML = `
    <div class="card">
      <h1>단어시험 🧠</h1>
+     ${_nBanner}
      <div class="sub">이름을 선택하세요</div>
      ${students.map(s=>`<button class="student-btn" onclick='pickStudent(${JSON.stringify(s)})'>${esc(s.name)}</button>`).join("") || '<div class="pill">등록된 학생이 없어요. 선생님 모드에서 학생을 추가하세요.</div>'}
      <div class="row"><button class="btn-ghost btn-sm" onclick="teacherLogin()">🔑 선생님</button></div>
@@ -784,7 +849,7 @@ window.pickStudent = function(student){
   const d = loadDraft(student.id);
   app.innerHTML = `
    <div class="card">
-     <h2>본인 확인</h2>
+     <h2>본인 확인${NAESIN ? " · 📗 내신 단어시험" : ""}</h2>
      <div class="sub">아래 이름이 <b>본인</b>이 맞는지 꼭 확인하세요.</div>
      <div class="word" style="font-size:2.4rem; text-align:center">${esc(student.name)}</div>
      <div class="pill">‘<b>${esc(student.name)}</b> (${classLabel(student.class_day)})’ 학생 본인이 맞나요?<br>다른 사람 이름이면 아래 <b>‘아니에요’</b>를 눌러 다시 선택하세요.</div>
@@ -795,7 +860,7 @@ window.pickStudent = function(student){
      ${d?`<div class="flag amber">💾 진행하던 시험이 남아있어요 (${d.diag?"진단고사":(d.round)+"회차"} · ${d.idx+1}/${d.queue.length}번). 이어서 볼 수 있어요.</div>`:""}
      <div class="row"><button class="btn-primary" onclick='pinGo(${JSON.stringify(student)}, false)'>네, ${esc(student.name)} 입니다 →</button></div>
      ${d?`<div class="row"><button class="btn-ghost" onclick='pinGo(${JSON.stringify(student)}, true)'>💾 진행하던 시험 이어서 하기</button></div>`:""}
-     <div class="row"><button class="btn-ghost btn-sm" onclick="home()">← 아니에요, 이름 다시 선택</button></div>
+     <div class="row"><button class="btn-ghost btn-sm" onclick="${NAESIN ? "naesinHome()" : "home()"}">← 아니에요, 이름 다시 선택</button></div>
    </div>`;
   const inp = document.getElementById("pinInput");
   inp.focus();
@@ -830,7 +895,7 @@ window.proceedStudent = async function(student, resume){
       let fl = { koen:d.koen, koenHint:d.koenHint, exam:d.exam, examCrew:d.examCrew, eedef:d.eedef, ee:d.ee };
   if(d.koen === undefined){ try{ const f = await buildTest(student, hist) || {}; fl = { koen:!!f.koen, koenHint:f.koenHint||1, exam:!!f.exam, examCrew:!!f.examCrew, eedef:!!f.eedef, ee:!!f.ee }; }catch(e){ fl = { koen:false }; } }
       S = { student, hist,
-        test:{ round:d.round, newUnits:d.newUnits, diag:d.diag, diagPlus:d.diagPlus,
+        test:{ round:d.round, newUnits:d.newUnits, diag:d.diag, commonDiag:!!d.commonDiag, diagPlus:d.diagPlus,
               koen:!!fl.koen, koenHint:fl.koenHint||1, exam:!!fl.exam, examCrew:!!fl.examCrew, eedef:!!fl.eedef, ee:!!fl.ee,
                 items:d.queue.filter(q=>q.type==="new"), review:d.queue.filter(q=>q.type!=="new") },
         queue:d.queue, answers:d.answers||new Array(d.queue.length).fill(""), idx:d.idx||0,
@@ -840,9 +905,12 @@ window.proceedStudent = async function(student, resume){
     }
   }
 
-  const test = await buildTest(student, hist);
+  const test = await buildTest(student, hist, { naesin: NAESIN });
   S = { student, hist, test };
   let body;
+  if(NAESIN && !(test && test.ee)){
+    body = `<div class="pill">지금은 내신 단어시험 기간이 아니에요.<br><span class="small">첫 화면에서 이름을 골라 정규 단어시험을 보면 돼요.</span></div>`;
+  } else
   if(!test){
     body = `<div class="pill">모든 단원을 마쳤어요 🎉</div>`;
   } else {
@@ -851,7 +919,9 @@ window.proceedStudent = async function(student, resume){
     const recentWarn = last && (Date.now()-new Date(last.taken_at) < CONFIG.RECENT_WARN_MIN*60000)
       ? `<div class="flag amber">⚠️ 방금 전(${fmtDate(last.taken_at)})에 이미 응시한 기록이 있어요. 본인·회차가 맞는지 다시 확인하세요.</div>` : "";
     let head;
-    if(test.diag){
+    if(test.commonDiag){
+      head = `📘 <b>진단고사</b> (${classLabel(student.class_day)}) — 능률보카 전범위 <b>${test.items.length}문항</b><br><span class="small">새 반 첫 수업에 보는 실력 측정 시험이에요. 모든 학생이 같은 단어로 보고, 복습 문항은 없어요. 아는 만큼만 편하게 써 주세요. 여기서 틀린 단어는 다음 복습에 나와요.</span>`;
+    } else if(test.diag){
       head = `📘 <b>진단고사</b> (${classLabel(student.class_day)}) — ${test.wm ? "워드마스터 1~5단원 전 단어" : "능률보카 전범위 랜덤"} <b>${test.items.length}문항</b><br><span class="small">첫 시험은 실력 측정용이라 복습 없이 진행돼요. 여기서 틀린 단어는 다음 복습에 나와요.</span>`;
     } else if(test.cloze){
       head = `📘 <b>${test.round}회차 · ${esc(test.retestLabel)}</b> (${classLabel(student.class_day)}) — <b>${test.items.length}문항</b>`
@@ -1465,7 +1535,10 @@ window.dashStudents = async function(){
     <div class="row">
       <input type="text" id="newName" placeholder="이름" style="flex:2; margin:0">
       <select id="newDay">
-        <option value="화">씨앤씨 중1 Stan반</option>
+        <option value="7Har">씨앤씨 중1 Har반</option>
+        <option value="7Stan">씨앤씨 중1 Stan반</option>
+        <option value="8Har">씨앤씨 중2 Har반</option>
+        <option value="8Stan">씨앤씨 중2 Stan반</option>
         <option value="면접">면접반</option>
         <option value="개인">개인</option>
         <option value="월금">개인 · 월금</option>
@@ -1496,12 +1569,12 @@ window.setStudentGrade = async function(id, name, cur){
   if(error) return alert("오류: "+error.message);
   dashStudents();
 };
-/* ⚠ class_day 원문 값은 buildTest 신규단원 수 분기에 쓰임 — 아래 5개 외 값은 넣지 말 것 */
+/* ⚠ class_day 원문 값은 buildTest 신규단원 수 분기에 쓰임 — 아래 목록 외 값은 넣지 말 것 (2026-12-14: 7Har·7Stan·8Har·8Stan 추가) */
 window.setStudentDay = async function(id, name, cur){
-  const v = prompt(`${name} 학생의 반 코드 (화 / 면접 / 개인 / 월금 / 화목)`, cur||"");
+  const v = prompt(`${name} 학생의 반 코드 (7Har / 7Stan / 8Har / 8Stan / 면접 / 개인 / 월금 / 화목)`, cur||"");
   if(v===null) return;
   const d = String(v).trim();
-  if(!["화","면접","개인","월금","화목"].includes(d)) return alert("화 / 면접 / 개인 / 월금 / 화목 중 하나로 입력하세요");
+  if(!["7Har","7Stan","8Har","8Stan","화","면접","개인","월금","화목"].includes(d)) return alert("7Har / 7Stan / 8Har / 8Stan / 면접 / 개인 / 월금 / 화목 중 하나로 입력하세요");
   const { error } = await sb.from("students").update({ class_day: d }).eq("id", id);
   if(error) return alert("오류: "+error.message);
   dashStudents();
