@@ -84,6 +84,14 @@ const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','
 const dt = s => s ? new Date(s).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '-';
 const pct = (a,b) => b ? Math.round(a/b*100) : 0;
 let cache = {};
+/* 미니모의고사 학년·과목·반 표기(2026-12-15): 회차 label은 학년이 달라도 같은 문구("2019년 3월 학평 (서울)")라 학년·과목을 앞에 붙여 구분 */
+const GN = g => ({2:'고2',3:'고3'}[Number(g)]||'고1');
+const SN = x => ({kor:'국어',engfull:'영어 전체',korfull:'국어 전체'}[x]||'영어');
+const CLASS_NAMES = { '7Har':'중1 Har', '7Stan':'중1 Stan', '8Har':'중2 Har', '8Stan':'중2 Stan' };
+const clsName = d => CLASS_NAMES[d] || '';
+const exLabel = ex => (ex && ex.id!==undefined) ? GN(ex.grade)+' '+SN(ex.subject)+' '+ex.ord+'회 · '+(ex.label||'') : '';
+/* 1000행 넘는 테이블 전체 조회(읽기 전용 q()를 Range로 반복) */
+async function qAll(path){ let out=[], from=0; for(;;){ const r = await q(path, from); out = out.concat(r.rows); if(r.rows.length < 1000) break; from += 1000; } return out; }
 
 /* PIN은 서버(Supabase RPC)에서만 대조 — 이 파일의 유일한 POST이며 검증 외 어떤 쓰기도 하지 않음 */
 async function verifyPin(pin){
@@ -153,7 +161,7 @@ async function vHome(v){
       q('students?select=id,name,class_day,active&order=name'),
       q('attempts?select=id,student_id,round,new_score,new_total,rev_score,rev_total,taken_at&order=taken_at.desc'),
       q('mock_attempts?select=id,student_id,exam_id,score,total,taken_at&order=taken_at.desc'),
-      q('mock_exams?select=id,ord,label&order=ord'),
+      q('mock_exams?select=id,ord,label,grade,subject&order=ord'),
       q('grammar_attempts?select=id,student_id,test_id,score,total,taken_at&order=taken_at.desc'),
       q('grammar_tests?select=id,label&order=id'),
     ]);
@@ -167,7 +175,7 @@ async function vHome(v){
     const m = ma.find(x=>x.student_id===s.id);
     const g = gr.find(x=>x.student_id===s.id);
     const aTxt = a ? a.round+'회차 · 신규 '+a.new_score+'/'+a.new_total+(a.rev_total?' · 복습 '+a.rev_score+'/'+a.rev_total:'')+' <span class="muted">'+dt(a.taken_at)+'</span>' : '<span class="muted">기록 없음</span>';
-    const mTxt = m ? (exMap[m.exam_id]?esc(exMap[m.exam_id].label)+' · ':'')+m.score+'/'+m.total+' <span class="muted">'+dt(m.taken_at)+'</span>' : '<span class="muted">기록 없음</span>';
+    const mTxt = m ? (exMap[m.exam_id]?esc(exLabel(exMap[m.exam_id]))+' · ':'')+m.score+'/'+m.total+' <span class="muted">'+dt(m.taken_at)+'</span>' : '<span class="muted">기록 없음</span>';
     const gTxt = g ? (gtMap[g.test_id]?esc(gtMap[g.test_id].label)+' · ':'')+g.score+'/'+g.total+' <span class="muted">'+dt(g.taken_at)+'</span>' : '<span class="muted">기록 없음</span>';
     return '<tr><td><b>'+esc(s.name)+'</b><div class="muted">'+esc(s.class_day||'')+(s.active===false?' · 비활성':'')+'</div></td><td>'+aTxt+'</td><td>'+mTxt+'</td><td>'+gTxt+'</td></tr>';
   }).join('');
@@ -224,9 +232,10 @@ async function vReview(v){
 }
 
 /* ================= 미니모의고사 ================= */
-async function vMock(v, detailId){
+function mockF(k, val){ cache.mockF = cache.mockF || {g:'', c:''}; cache.mockF[k] = val; vMock($('#view'), null, true); }   // 학년·반 필터 칩(2026-12-15)
+async function vMock(v, detailId, keep){
   if(!cache.exams){
-    cache.exams = (await q('mock_exams?select=id,ord,exam_date,label,region,answers,active&order=ord')).rows;
+    cache.exams = (await q('mock_exams?select=id,ord,exam_date,label,region,answers,active,grade,subject&order=ord')).rows;
   }
   const exMap = Object.fromEntries(cache.exams.map(e=>[e.id,e]));
   if(detailId){
@@ -241,23 +250,37 @@ async function vMock(v, detailId){
         +'<td>'+(x.correct?'<span class="tag t-ok">O</span>':'<span class="tag t-no">X</span>')+'</td></tr>';
     }).join('');
     v.innerHTML = '<button class="btn btn-back" onclick="go(\'mock\')">← 목록으로</button>'
-      +'<div class="card"><h2>'+esc(ma.students?ma.students.name:'?')+' · '+esc(ex.label||'')+' ('+ma.score+'/'+ma.total+')</h2>'
+      +'<div class="card"><h2>'+esc(ma.students?ma.students.name:'?')+' · '+esc(exLabel(ex))+' ('+ma.score+'/'+ma.total+')</h2>'
       +'<table><thead><tr><th>문항</th><th>유형</th><th>학생 답</th><th>정답</th><th>판정</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
     return;
   }
-  const ma = await q('mock_attempts?select=id,student_id,exam_id,score,total,taken_at,students(name)&order=taken_at.desc');
-  cache.mockAttempts = ma.rows;
-  const rows = ma.rows.map(m=>{
+  if(!keep || !cache.mockAttempts || !cache.mockItems){
+    cache.mockAttempts = (await q('mock_attempts?select=id,student_id,exam_id,score,total,taken_at,students(name,class_day)&order=taken_at.desc')).rows;
+    cache.mockItems = await qAll('mock_attempt_items?select=attempt_id,exam_id,question_no,correct&order=id');   // 1000행 초과 → 전체 페이지 조회
+  }
+  const F = cache.mockF = cache.mockF || {g:'', c:''};
+  const all = cache.mockAttempts;
+  const clsOf = m => (m.students && m.students.class_day) || '';
+  const grades = [...new Set(all.map(m=>Number((exMap[m.exam_id]||{}).grade||1)))].sort();
+  const classes = Object.keys(CLASS_NAMES).filter(c=>all.some(m=>clsOf(m)===c));
+  if(F.g && !grades.includes(Number(F.g))) F.g = '';
+  if(F.c && !classes.includes(F.c)) F.c = '';
+  const pass = m => (!F.g || Number((exMap[m.exam_id]||{}).grade||1)===Number(F.g)) && (!F.c || clsOf(m)===F.c);
+  const list = all.filter(pass);
+  const chip = (k, val, name) => '<button class="btn" style="margin:0 6px 6px 0;'+(String(F[k])===String(val)?'background:#1e3a8a;color:#fff;border-color:#1e3a8a':'')+'" onclick="mockF(\''+k+'\',\''+val+'\')">'+name+'</button>';
+  const chips = '<div class="card"><div><span class="muted">학년</span> '+chip('g','','전체')+grades.map(g=>chip('g',g,GN(g))).join('')+'</div>'
+    +(classes.length ? '<div><span class="muted">반</span> '+chip('c','','전체')+classes.map(c=>chip('c',c,clsName(c))).join('')+'</div>' : '')
+    +'</div>';
+  const rows = list.map(m=>{
     const ex = exMap[m.exam_id]||{};
     return '<tr class="click" onclick="vMock(document.querySelector(\'#view\'),\''+m.id+'\')">'
-      +'<td><b>'+esc(m.students?m.students.name:'?')+'</b></td><td>'+esc(ex.label||('#'+(ex.ord||'?')))+'</td>'
+      +'<td><b>'+esc(m.students?m.students.name:'?')+'</b></td><td class="muted">'+esc(clsName(clsOf(m)))+'</td><td>'+esc(exLabel(ex)||('#'+(ex.ord||'?')))+'</td>'
       +'<td>'+m.score+'/'+m.total+' ('+pct(m.score,m.total)+'%)</td><td class="muted">'+dt(m.taken_at)+'</td></tr>';
   }).join('');
-  /* 문항별 오답률 (통계 제외 계정 제외) */
-  const exAttIds = new Set(ma.rows.filter(x=>isExcluded(x.students&&x.students.name)).map(x=>x.id));
-  const allIt = await q('mock_attempt_items?select=attempt_id,exam_id,question_no,correct');
+  /* 문항별 오답률 (통계 제외 계정 제외, 현재 필터 범위 안에서) */
+  const okIds = new Set(list.filter(x=>!isExcluded(x.students&&x.students.name)).map(x=>x.id));
   const agg = {};
-  allIt.rows.filter(x=>!exAttIds.has(x.attempt_id)).forEach(x=>{
+  cache.mockItems.filter(x=>okIds.has(x.attempt_id)).forEach(x=>{
     const k = x.exam_id+'|'+x.question_no;
     agg[k] = agg[k]||{exam_id:x.exam_id,no:x.question_no,n:0,w:0};
     agg[k].n++; if(!x.correct) agg[k].w++;
@@ -266,11 +289,13 @@ async function vMock(v, detailId){
   const wRows = worst.map(a=>{
     const ex = exMap[a.exam_id]||{};
     const p = pct(a.w,a.n);
-    return '<tr><td>'+esc(ex.label||'')+'</td><td>'+a.no+'번</td><td style="min-width:120px"><div class="bar"><i style="width:'+p+'%"></i></div></td><td>'+p+'% ('+a.w+'/'+a.n+')</td></tr>';
+    return '<tr><td>'+esc(exLabel(ex))+'</td><td>'+a.no+'번</td><td style="min-width:120px"><div class="bar"><i style="width:'+p+'%"></i></div></td><td>'+p+'% ('+a.w+'/'+a.n+')</td></tr>';
   }).join('');
-  v.innerHTML = '<div class="card"><h2>모의고사 응시 기록 ('+ma.rows.length+'건) <span class="muted" style="font-weight:400">— 행을 누르면 답안 상세</span></h2>'
-    +'<table><thead><tr><th>학생</th><th>회차</th><th>점수</th><th>일시</th></tr></thead><tbody>'+rows+'</tbody></table></div>'
-    +(worst.length? '<div class="card"><h2>오답률 높은 문항 TOP 10 <span class="muted" style="font-weight:400">(응시 2명 이상)</span></h2><table><thead><tr><th>회차</th><th>문항</th><th></th><th>오답률</th></tr></thead><tbody>'+wRows+'</tbody></table></div>' : '');
+  const sc = list.reduce((t,m)=>t+m.score,0), tot = list.reduce((t,m)=>t+(m.total||0),0);
+  v.innerHTML = chips
+    +'<div class="card"><h2>모의고사 응시 기록 ('+list.length+'건'+(list.length!==all.length?' / 전체 '+all.length+'건':'')+' · 정답률 '+pct(sc,tot)+'%) <span class="muted" style="font-weight:400">— 행을 누르면 답안 상세</span></h2>'
+    +'<table><thead><tr><th>학생</th><th>반</th><th>회차</th><th>점수</th><th>일시</th></tr></thead><tbody>'+(rows||'<tr><td colspan="5" class="muted">기록 없음</td></tr>')+'</tbody></table></div>'
+    +(worst.length? '<div class="card"><h2>오답률 높은 문항 TOP 10 <span class="muted" style="font-weight:400">(응시 2명 이상 · 현재 필터 기준)</span></h2><table><thead><tr><th>회차</th><th>문항</th><th></th><th>오답률</th></tr></thead><tbody>'+wRows+'</tbody></table></div>' : '');
 }
 
 /* ================= 문법시험 ================= */
