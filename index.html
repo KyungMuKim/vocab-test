@@ -211,7 +211,7 @@ const CONFIG = {
      한 번 응시하면(isCommonDiagAtt) 다시 나오지 않고 정규 흐름으로 복귀. dates 가 지나면 자동 소거. 반 통계는 공통 진단 응시자끼리(같은 반) 비교.
      "화"는 실험용 계정 미리보기용. 내신 배너(EXAM_EE.bannerSchools)로 들어온 응시는 이 분기를 건너뜀. */
   COMMON_DIAG: { dates: ["2026-12-14","2026-12-15"], classDays: ["7Har","7Stan","8Har","8Stan","화"],
-    lateByName: { "김규현":"2026-12-17", "이은솔":"2026-12-17", "주현우":"2026-12-17" },  /* 2026-12-15 Dean: 신서중 3명은 화요일(12/15) 결석 → 12/17(목)에 일반 시험을 열면 진단(본인 첫 진단 50단어). 그 전에 이미 응시했으면 건너뜀 */
+    lateByName: { "김규현":"2026-12-17", "이은솔":"2026-12-17", "주현우":"2026-12-17" }, lateSkipUnits: [39],  /* 2026-12-15 Dean: 신서중 3명은 화요일(12/15) 결석 → 12/17(목)에 일반 시험을 열면 진단(본인 첫 진단 50단어). 그 전에 이미 응시했으면 건너뜀 */
     /* 2026-12-15 Dean: 기존 26중1 Stan 10명은 공통 50단어 대신 각자 "첫 진단고사" 때 본 50단어를 그대로 재응시(성장 폭 추적). 신규 합류 학생은 wordIds(공통 50) 그대로. 반 통계는 재응시끼리·공통끼리 따로 비교 */
     wordIdsById: {
       "c763cac7-ccb1-4300-8d5c-928601d78256": [649,101,583,178,779,159,385,150,310,518,244,990,102,430,260,938,1019,193,666,459,962,89,721,38,957,780,953,730,968,571,453,858,984,521,177,740,58,983,1015,201,465,800,501,143,47,1017,423,303,464,16]  /* 강준호 7/7 */,
@@ -487,7 +487,10 @@ async function buildTest(student, hist, opts){
   const _opts = opts || {};
   /* 진도 동기화(CATCHUP_BY_ID): 결시로 회차가 밀린 학생의 회차 번호를 당기고, 건너뛴 단원을 신규 출제에서 제외 */
   const _cu = (CONFIG.CATCHUP_BY_ID||{})[student.id] || {};
-  const _skip = _cu.skipUnits || [];
+  const _skip = (_cu.skipUnits || []).slice();
+  /* 2026-12-15 Dean: 진단을 지연 응시일(lateByName, 12/17)에 본 학생은 그날 반이 본 신규 단원(lateSkipUnits)을 건너뛰어 반과 같은 진도로 — 12/22(화)=[40,41] */
+  { const _c0 = CONFIG.COMMON_DIAG || {}, _l0 = (_c0.lateByName||{})[student.name];
+    if(_l0 && hist.attempts.some(a => isCommonDiagAtt(a) && kstDate(a.taken_at) === _l0)) (_c0.lateSkipUnits||[]).forEach(u => { if(!_skip.includes(u)) _skip.push(u); }); }
   const round = hist.attempts.length ? hist.attempts.length + (_cu.roundOffset || 0) : 0;  // 응시 0건이면 roundOffset이 있어도 0회차(진단고사) — 중도 합류 학생은 진단 먼저 보고 다음 시험부터 반 회차에 합류 (2026-10-13 이민정)
   /* 워드마스터 트랙(class_day "WM"): 출제 단원 범위를 능률보카(1~60)에서 WM 단원대로 교체 */
   const _wm = (student.class_day === "WM") ? (CONFIG.WM || { unitMin:801, unitMax:805, nCount:1, diagAll:true }) : null;
