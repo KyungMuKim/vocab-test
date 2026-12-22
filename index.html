@@ -250,7 +250,10 @@ function expandBrackets(str){
 }
 function meaningTokens(koArr){
   const t = new Set();
-  koArr.forEach(m => m.split(/[,;\/·]/).forEach(piece => {
+  /* 괄호 안의 쉼표·가운뎃점은 뜻 구분이 아님(2026-12-23): "(생각·물건 등이) 기발한"이 "물건 등이) 기발한"으로 잘리던 버그.
+     괄호를 뺀 뜻을 먼저 나눠 넣고, "체포(하다)"처럼 괄호까지 읽는 형태는 구분자가 없는 괄호만 살려서 나눈다 */
+  const pieces = m => { const o = m.replace(/\([^)]*[,;\/·][^)]*\)/g, " "); return o.split(/[,;\/·]/); };
+  koArr.forEach(m => pieces(m).forEach(piece => {
     expandBrackets(piece).forEach(x => {
       const n1 = norm(x), n2 = norm(x.replace(/[()]/g,""));
       [n1,n2].forEach(n => { if(n){ t.add(n); const st = stem(n); if(st!==n) t.add(st); } });
@@ -291,7 +294,51 @@ function autoGrade(ko, ans){
     if(m==="fuzzy") fuzzy = true;
   }
   if(fuzzy) return { correct:true, review:true };
-  return { correct:false, review: parts.join("").length>=2 };
+  /* 한 글자 답도 감수로(2026-12-23): scent→향, text→글이 표시 없이 오답 확정되던 문제. 자모만 친 답(ㅇ, ㅓ)은 제외 */
+  return { correct:false, review: /[가-힣a-z0-9]/.test(parts.join("")) };
+}
+
+/* ===== 감수 판례 재사용(2026-12-23) =====
+   같은 단어에 같은 답을 쓴 과거 문항의 확정 판정(감수 끝난 것)을 그대로 적용. 시험을 여는 동안 미리 받아 두고,
+   못 받으면 기존 규칙 채점만 쓴다. 최근 판정(최대 3건)이 2건 이상이고 모두 같을 때만 확정. 1건뿐이거나 갈리면 최근 판정을 점수에 반영하되 감수로 넘긴다. */
+const PRECEDENT = { from:"2026-09-20", last:3, min:2, map:new Map() };
+const precKey = (wid, ans) => wid + "|" + norm(ans);
+function buildPrecedents(rows){ // rows: 최신순 [{word_id, answer, correct, corrected, needs_review}]
+  const m = new Map();
+  (rows||[]).forEach(r => {
+    if(r.needs_review || !norm(r.answer)) return;
+    if(!r.correct && !r.corrected && norm(r.answer).length < 2) return;   // 예전에 감수 없이 확정된 한 글자 오답은 판례가 아님
+    const k = precKey(r.word_id, r.answer), v = m.get(k) || [];
+    if(v.length < PRECEDENT.last){ v.push(!!r.correct); m.set(k, v); }
+  });
+  return m;
+}
+function gradeWithPrecedent(wid, ko, ans, map){
+  const g = autoGrade(ko, ans);
+  if(!g.review) return g;                    // 교재 뜻과 정확히 같은 답·빈칸은 그대로
+  const v = (map||PRECEDENT.map).get(precKey(wid, ans));
+  if(!v || !v.length) return g;
+  return { correct:v[0], review: !(v.length >= PRECEDENT.min && v.every(x => x === v[0])) };
+}
+/* 시험 시작·이어하기 때 백그라운드로 호출. 실패해도 시험에는 영향 없음(기존 규칙 채점으로 진행) */
+async function loadPrecedents(queue){
+  PRECEDENT.map = new Map();
+  try{
+    const ids = [...new Set((queue||[]).filter(q => !q.cloze && q.word_id).map(q => q.word_id))];
+    if(!ids.length) return;
+    let rows = [];
+    for(let o=0; o<20000; o+=1000){
+      const { data, error } = await sb.from("attempt_items")
+        .select("id,word_id,answer,correct,corrected,needs_review,attempts!inner(taken_at)")
+        .in("word_id", ids).eq("needs_review", false).neq("answer", "")
+        .gte("attempts.taken_at", PRECEDENT.from).order("id").range(o, o+999);
+      if(error) return;
+      rows = rows.concat(data||[]);
+      if(!data || data.length < 1000) break;
+    }
+    rows.sort((a,b) => a.attempts.taken_at < b.attempts.taken_at ? 1 : -1);
+    PRECEDENT.map = buildPrecedents(rows);
+  }catch(e){}
 }
 
 /* ===== 한→영·영영 채점 (2026-09-22): 철자 비교. 2026-11-24부터 철자 엄격 — 오타는 전부 오답 ===== */
@@ -931,6 +978,7 @@ window.proceedStudent = async function(student, resume){
                 items:d.queue.filter(q=>q.type==="new"), review:d.queue.filter(q=>q.type!=="new") },
         queue:d.queue, answers:d.answers||new Array(d.queue.length).fill(""), idx:d.idx||0,
         maxIdx:Math.max(d.maxIdx||0, d.idx||0, ...(d.answers||[]).map((a,j)=>String(a||"").trim()?j:0)) };
+      loadPrecedents(S.queue);
       question();
       return;
     }
@@ -1006,6 +1054,7 @@ window.startTest = function(){
   S.queue = [...S.test.items, ...S.test.review];
   S.answers = new Array(S.queue.length).fill("");
   S.idx = 0; S.maxIdx = 0; S.fixMode = false; S.gridOpen = false;
+  loadPrecedents(S.queue);
   saveDraft();
   question();
 };
@@ -1109,7 +1158,7 @@ window.trySubmit = function(){
 window.startFixAll = function(){ const bl = allBlanks(); if(!bl.length) return finalSubmit(); S.fixMode = true; S.idx = bl[0]; saveDraft(); question(); };
 window.finalSubmit = function(){
   S.fixMode = false;
-  S.graded = S.queue.map((q,i)=>{ const g = q.cloze ? autoGradeCloze(q.en, S.answers[i]) : itemKoEn(S.test, q) ? autoGradeEn(q.en, S.answers[i], q.ko) : autoGrade(q.ko, S.answers[i]); return { ...q, answer:S.answers[i], correct:g.correct, review:g.review }; });
+  S.graded = S.queue.map((q,i)=>{ const g = q.cloze ? autoGradeCloze(q.en, S.answers[i]) : itemKoEn(S.test, q) ? autoGradeEn(q.en, S.answers[i], q.ko) : gradeWithPrecedent(q.word_id, q.ko, S.answers[i]); return { ...q, answer:S.answers[i], correct:g.correct, review:g.review }; });
   submitResult();
 };
 window.backToTest = function(){ S.idx = S.queue.length-1; question(); };
