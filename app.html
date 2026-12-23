@@ -434,7 +434,7 @@ function finish(early){
 function record(w, c){
   const row = { id:uuid(), word_id:w.id, kind:w.kind, phase:c.phase, stage:c.stage, answer:c.answer || "", result:c.result, disputed:c.disputed, session:Q.sid, at:new Date().toISOString() };
   U.events.push({ id:row.id, w:w.id, p:row.phase, s:row.stage, r:row.result, a:row.answer, t:Date.now() });
-  Q.log.push(row); const L = Q.slog[kindOf(w)]; if(L){ const k = w.unit + "|" + w.en, x = L.cards[k] = L.cards[k] || { s:0 }; x.r = 1; if(row.answer) x.t = 1; if(row.result === "ok" && row.phase === "bare") x.d = 1; }
+  Q.log.push(row); const sk = kindOf(w), L = Q.slog[sk] = Q.slog[sk] || { id:uuid(), sec:0, cards:{} }; { const k = w.unit + "|" + w.en, x = L.cards[k] = L.cards[k] || { s:0 }; x.r = 1; if(row.answer) x.t = 1; if(row.result === "ok" && row.phase === "bare") x.d = 1; }
   if(U.preview) return;
   const key = "kn_out_" + U.st.id, out = store.get(key) || []; out.push(row); store.set(key, out); flush();
 }
