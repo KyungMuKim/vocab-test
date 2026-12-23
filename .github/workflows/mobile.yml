@@ -48,7 +48,7 @@ jobs:
       - name: 시뮬레이터 실행 화면
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath dds CODE_SIGNING_ALLOWED=NO build | tail -5
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')][-1])")
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,re,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if re.fullmatch(r'iPhone \d+( Pro)?',x['name'])][-1])")
           xcrun simctl boot $UDID && xcrun simctl bootstatus $UDID
           xcrun simctl install $UDID dds/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch $UDID com.kyungmukim.kkeonaevoca && sleep 25 && xcrun simctl io $UDID screenshot ios.png
