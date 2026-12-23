@@ -2,7 +2,12 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="꺼내보카">
+<meta name="format-detection" content="telephone=no">
 <title>꺼내보카</title>
 <meta name="description" content="시험과 시험 사이, 매일 조금씩 단어를 꺼내는 연습">
 <meta name="theme-color" content="#0f5257">
@@ -26,13 +31,16 @@
   --card:#f3cf55; --pen:#ff8a8a; --pen-bg:#3f1f22; --ok:#86dcb1; --ok-bg:#143d2e; } }
 *{ box-sizing:border-box; margin:0; min-width:0; }
 body{ font:16px/1.6 'IBM Plex Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif; background:var(--bg); color:var(--ink); min-height:100dvh; word-break:keep-all; overflow-wrap:anywhere; }
-button,input{ font:inherit; color:inherit; } button{ cursor:pointer; border:0; background:none; text-align:inherit; }
+button,input{ font:inherit; color:inherit; } html{ background:var(--steel); -webkit-text-size-adjust:100%; }
+body{ overscroll-behavior-y:none; padding-bottom:env(safe-area-inset-bottom); }
+button,.dr,.tag,.bar,.peek{ -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+button{ cursor:pointer; border:0; background:none; text-align:inherit; }
 :focus-visible{ outline:3px solid var(--pen); outline-offset:2px; }
-.wrap{ max-width:600px; margin:0 auto; padding:0 18px; }
+.wrap{ max-width:600px; margin:0 auto; padding:0 max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left)); }
 .en{ font-family:'Zilla Slab',Georgia,serif; font-weight:700; word-break:normal; }
 h1{ font-size:1.9rem; line-height:1.25; font-weight:700; } h2{ font-size:1.2rem; line-height:1.35; }
 .s{ font-size:.9rem; color:var(--sub); }
-.top{ background:var(--steel); color:var(--on); padding:14px 0 26px; }
+.top{ background:var(--steel); color:var(--on); padding:calc(14px + env(safe-area-inset-top)) 0 26px; }
 .top .s{ color:var(--on2); }
 .bar{ display:flex; align-items:center; gap:10px; min-height:44px; margin-bottom:12px; } .bar b{ font-size:1.05rem; } .bar span{ flex:1; }
 .bar button{ min-height:44px; padding:0 4px; font-size:.9rem; text-decoration:underline; text-underline-offset:4px; }
@@ -58,7 +66,7 @@ h1{ font-size:1.9rem; line-height:1.25; font-weight:700; } h2{ font-size:1.2rem;
 .vol .nx u{ background:var(--card); border:1.5px dashed var(--card-ink); border-bottom:0; } .vol b{ font-weight:700; } .vol span{ color:var(--sub); font-size:.78rem; white-space:nowrap; }
 .tabs{ display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:26px 0 40px; }
 /* 색인 카드 */
-.sess{ min-height:100dvh; background:var(--steel); color:var(--on); padding-bottom:30px; }
+.sess{ padding-top:env(safe-area-inset-top); min-height:100dvh; background:var(--steel); color:var(--on); padding-bottom:30px; }
 .prog{ height:8px; border-radius:4px; background:var(--steel-d); overflow:hidden; flex:1; } .prog u{ display:block; height:100%; background:var(--card); transition:width .25s; }
 .ic{ background:var(--paper); color:var(--ink); border-radius:6px; padding:18px 20px 20px; box-shadow:0 6px 0 var(--steel-d); }
 .ic header{ border-bottom:2px solid var(--pen); padding-bottom:8px; margin-bottom:14px; display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
@@ -76,6 +84,8 @@ dl{ display:grid; grid-template-columns:3.2em 1fr; gap:8px 10px; font-size:.97re
 .rule{ margin-top:14px; border:2px solid var(--pen); border-radius:6px; padding:12px 14px; } .rule s{ color:var(--pen); } .rule strong{ font-size:1.15rem; }
 .his{ display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; } .his span{ font-size:.84rem; border:1px solid var(--line); border-radius:3px; padding:1px 7px; } .his .x{ color:var(--pen); } .his .o{ color:var(--ok); }
 .lnk{ min-height:44px; text-decoration:underline; text-underline-offset:4px; font-size:.92rem; color:var(--sub); }
+.inst{ display:grid; grid-template-columns:52px 1fr; gap:4px 14px; align-items:center; background:var(--paper); border:1.5px solid var(--line); border-radius:8px; padding:14px 16px; margin-top:20px; } .inst img{ width:52px; height:52px; border-radius:12px; } .inst .main{ grid-column:1/-1; min-height:48px; margin-top:8px; font-size:1rem; } .inst .lnk{ grid-column:1/-1; text-align:center; }
+ol{ padding-left:1.3em; } ol li{ margin-bottom:10px; }
 /* 목록 */
 .li{ display:grid; grid-template-columns:1fr auto; gap:2px 12px; width:100%; padding:12px 2px; border-bottom:1px solid var(--line); align-items:baseline; } .li .en{ font-size:1.2rem; }
 .li .bad{ color:var(--pen); }
@@ -250,7 +260,7 @@ function plan(){
 const DR = [["다음 시험", w => w.streak === 0], ["2주 뒤", w => !w.known && w.streak === 1], ["4주 뒤", w => !w.known && w.streak === 2], ["8주 뒤", w => !w.known && w.streak >= 3], ["3개월 뒤", w => w.known && w.streak > 0]];
 const barHTML = (extra) => `<div class="bar"><b>꺼내보카</b><span></span>${extra || ""}</div>`;
 function home(){
-  stopClock(); Q = null; window.scrollTo(0,0);
+  stopClock(); Q = null; window.scrollTo(0,0); unsub();
   const P = plan(), n = Math.min(APP.BUNDLE, P.remain), t = U.test, pool = U.hist.srPool;
   const cnt = DR.map(([,f]) => pool.filter(f).length), mx = Math.max(1, ...cnt);
   const nNew = U.targets.filter(w => w.type === "new").length, nRev = U.targets.length - nNew;
@@ -273,7 +283,7 @@ function home(){
     </div>
     <p class="s" style="margin-top:12px">시험에서 맞힐 때마다 단어가 아래 서랍으로 내려가고, 틀리면 맨 위로 올라와요. 여기서 하는 연습은 그 준비예요.</p>
   </div></div>
-  <div class="wrap">
+  <div class="wrap">${instHTML()}
     ${U.targets.length ? `<section class="block"><h2>이번 시험 단어 ${U.targets.length}개 중 ${P.ready}개를 꺼냈어요</h2><p class="s">힌트 없이 단어만 보고 뜻을 쓴 것만 세요.${U.nRandom ? ` 시험에는 랜덤 점검 ${U.nRandom}개도 나오는데, 시험 때 정해져서 미리 볼 수 없어요.` : ""}</p>
       <div class="prog" style="background:var(--line);height:12px;margin-top:12px"><u style="width:${Math.round(P.ready/U.targets.length*100)}%;background:var(--steel-l)"></u></div></section>` : ""}
     ${vol.length > 1 ? `<section class="block"><h2>시험 복습 문항 수</h2><p class="s">복습 문항은 벌이 아니라 남아 있는 오답의 결과예요. 틀린 단어를 맞히면 줄어요.</p>
@@ -284,7 +294,7 @@ function home(){
 
 /* ---------- 서랍 · 단어 · 어근 ---------- */
 const pageTop = (h, s) => `<div class="top"><div class="wrap"><div class="bar"><button onclick="home()">뒤로</button></div><h1>${h}</h1><p class="s" style="margin-top:6px">${s}</p></div></div>`;
-window.drawer = function(i){
+window.drawer = function(i){ sub();
   window.scrollTo(0,0);
   const L = U.hist.srPool.filter(DR[i][1]).sort((a,b) => b.miss - a.miss || a.en.localeCompare(b.en));
   root.innerHTML = pageTop(`${DR[i][0]} 서랍`, ["틀렸거나 비워 둔 단어예요. 맞힐 때까지 계속 나와요.","한 번 맞힌 단어예요. 약 2주 뒤에 다시 물어봐요.","두 번 연속 맞힌 단어예요. 약 4주 뒤에 다시 물어봐요.","세 번 넘게 연속으로 맞힌 단어예요. 약 8주 뒤에 다시 물어봐요.","처음 봤을 때부터 맞힌 단어예요. 약 3개월 뒤에 확인해요."][i])
@@ -297,7 +307,8 @@ function detail(w){
     ${d.d ? `<dt>영영</dt><dd>${E(d.d)}${w.sp ? " (학교 제공)" : ""}</dd>` : ""}${d.c ? `<dt>단서</dt><dd>${E(d.c)}</dd>` : ""}
     ${d.g ? `<dt>어근</dt><dd><b class="en">${E(d.g)}</b>${w.rm ? " " + E(w.rm) : ""}</dd>` : ""}${d.e ? `<dt>조립</dt><dd>${E(d.e)}</dd>` : ""}${d.n ? `<dt>연상</dt><dd>${E(d.n)}</dd>` : ""}</dl>`;
 }
-function sheet(html){ dlg.innerHTML = html + `<button class="sec" style="margin-top:18px" onclick="dlg.close()">닫기</button>`; dlg.scrollTop = 0; if(!dlg.open) dlg.showModal(); }
+function sheet(html){ dlg.innerHTML = html + `<button class="sec" style="margin-top:18px" onclick="dlg.close()">닫기</button>`; dlg.scrollTop = 0; if(!dlg.open){ sub(); dlg.showModal(); } }
+dlg.addEventListener("close", () => { if(root.querySelector(".cab,.names")) unsub(); });
 dlg.addEventListener("click", e => { if(e.target === dlg) dlg.close(); });
 window.word = async function(id){
   let w = U.byId[id];
@@ -306,7 +317,7 @@ window.word = async function(id){
     <button class="main" onclick="this.nextElementSibling.hidden=false;this.remove()">뜻을 떠올렸으면 확인하기</button><div hidden>${detail(w)}${hisHTML(w.h)}</div></div>`);
 };
 window.say = function(en){ try{ speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(en); u.lang = "en-US"; u.rate = .9; speechSynthesis.speak(u); }catch(e){} };
-window.roots = function(){
+window.roots = function(){ sub();
   window.scrollTo(0,0);
   const st = {}; U.hist.srPool.forEach(w => st[w.unit + "|" + w.en] = w);
   const F = {};
@@ -331,7 +342,7 @@ window.begin = async function(n){
   const seen = new Set(U.events.map(e => e.w));
   Q = { sid:uuid(), ws, q:ws.map(w => ({ w, phase: w.type === "new" && w.dir === "ko" && !w.h.length && !seen.has(w.id) && w.d && w.d.s ? "infer" : "bare", n:0 })), done:new Set(), stay:new Set(), log:[], first:{}, slog:{} };
   C.loadPrecedents(ws.map(w => ({ word_id:w.id })));   // 선생님이 이미 판정한 답은 그대로 적용
-  startClock(); ask();
+  sub(); startClock(); ask();
 };
 const kindOf = w => w.type === "new" ? "new" : "review";
 const shell = inner => { root.innerHTML = `<div class="sess"><div class="wrap"><div class="bar"><div class="prog" role="progressbar" aria-label="진행" aria-valuemin="0" aria-valuemax="${Q.ws.length}" aria-valuenow="${Q.done.size + Q.stay.size}"><u style="width:${(Q.done.size + Q.stay.size)/Q.ws.length*100}%"></u></div><span style="flex:none;font-size:.9rem">${Q.done.size + Q.stay.size} / ${Q.ws.length}</span><button onclick="quit()">그만하기</button></div>${inner}</div></div>`; window.scrollTo(0,0); };
@@ -457,12 +468,44 @@ function startClock(){ act = Date.now(); clearInterval(tick); let n = 0;
 function stopClock(){ if(tick){ clearInterval(tick); tick = null; slogSave(Q); } }
 document.addEventListener("visibilitychange", () => { if(document.visibilityState === "hidden"){ if(tick) slogSave(Q); flush(); } });
 
+/* ---------- 앱 설치 ---------- */
+const UA = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1), isAnd = /Android/.test(UA);
+const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBA[NV]|Line\//i.test(UA), isApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let ask4 = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); ask4 = e; });
+window.addEventListener("appinstalled", () => { const x = document.querySelector(".inst"); if(x) x.remove(); });
+function instHTML(){
+  if(isApp || !(isIOS || isAnd) || (U && U.preview) || Date.now() - (store.get("kn_inst") || 0) < 3*DAY) return "";
+  return `<div class="inst"><img src="app-icon-192.png" alt=""><div><b>휴대폰에 앱으로 설치해요</b><p class="s">홈 화면에서 바로 열 수 있어요.</p></div><button class="main" onclick="install()">설치하기</button><button class="lnk" onclick="store.set('kn_inst',Date.now());this.closest('.inst').remove()">나중에 할게요</button></div>`;
+}
+window.install = async function(){
+  if(inApp){
+    if(/KAKAOTALK/i.test(UA)){ location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.origin + location.pathname); }
+    return sheet(`<h2>${isIOS ? "Safari" : "Chrome"}에서 열어 주세요</h2><p>지금은 다른 앱 안에서 열려 있어서 설치할 수 없어요. 브라우저가 저절로 열리지 않으면 화면의 메뉴에서 ‘다른 브라우저로 열기’를 눌러 주세요. 열린 화면에서 설치하기를 한 번 더 누르면 돼요.</p>`);
+  }
+  if(ask4){ const p = ask4; ask4 = null; p.prompt(); return; }
+  sheet(isIOS ? `<h2>아이폰에 설치하기</h2><ol><li>화면의 <b>공유 버튼</b>(네모에서 화살표가 위로 나온 모양)을 눌러요.</li><li>목록을 내려 <b>홈 화면에 추가</b>를 눌러요.</li><li>오른쪽 위 <b>추가</b>를 눌러요.</li></ol><p class="s">설치한 앱에서는 비밀번호를 한 번 더 넣어야 해요.</p>`
+    : `<h2>안드로이드에 설치하기</h2><ol><li>브라우저의 <b>메뉴 버튼</b>(점 세 개 또는 줄 세 개)을 눌러요.</li><li><b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 눌러요.</li><li><b>설치</b>를 눌러요.</li></ol>`);
+};
+/* 휴대폰 뒤로 가기: 창 닫기 → 묶음 마치기 → 첫 화면 순서. 첫 화면에서만 앱을 나감 */
+let skipPop = false;
+function sub(){ if(!(history.state && history.state.sub)) history.pushState({ sub:1 }, ""); }
+function unsub(){ if(history.state && history.state.sub){ skipPop = true; history.back(); } }
+window.addEventListener("popstate", () => {
+  if(skipPop){ skipPop = false; return; }
+  if(dlg.open){ dlg.close(); if(!root.querySelector(".cab,.names")) sub(); return; }
+  if(Q){ if(Q.log.length){ sub(); finish(true); } else home(); return; }
+  if(U && !root.querySelector(".cab")) home();
+});
+/* 앱을 켜 둔 채 날짜가 바뀌면 오늘 몫을 새로 계산 */
+document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible" && U && !Q && !dlg.open && kst(Date.now()) !== U.today) loadUser(U.st.id, U.preview).catch(fail); });
+
 /* ---------- 들어가기 ---------- */
 async function login(){
   const { data, error } = await C.sb.from("students").select("id,name,class_day").eq("active", true).neq("track","interview").order("name"); if(error) throw error;
   const g = {}; data.forEach(s => (g[C.classLabel(s.class_day)] = g[C.classLabel(s.class_day)] || []).push(s));
   root.innerHTML = `<div class="top"><div class="wrap">${barHTML(`<button onclick="teacher()">선생님</button>`)}<h1>단어를 꺼낼 사람은 누구인가요?</h1><p class="s" style="margin-top:6px">비밀번호는 단어시험과 같아요. 한 번 들어오면 이 기기에서는 다시 묻지 않아요.</p></div></div>
-   <div class="wrap" style="padding-top:20px">${Object.keys(g).sort().map(k => `<h2 style="font-size:1rem">${E(k)}</h2><div class="names">${g[k].map(s => `<button data-id="${E(s.id)}" data-n="${E(s.name)}">${E(s.name)}</button>`).join("")}</div>`).join("")}</div>`;
+   <div class="wrap" style="padding-top:20px">${instHTML().replace("margin-top","")}<div style="height:18px"></div>${Object.keys(g).sort().map(k => `<h2 style="font-size:1rem">${E(k)}</h2><div class="names">${g[k].map(s => `<button data-id="${E(s.id)}" data-n="${E(s.name)}">${E(s.name)}</button>`).join("")}</div>`).join("")}</div>`;
   root.querySelectorAll(".names button").forEach(b => b.onclick = () => pinBox(b.dataset.n + " 학생이 맞나요?", async p => { const { data: ok, error } = await C.sb.rpc("student_pin_verify", { p_student_id:b.dataset.id, p_pin:p }); if(error) throw error; if(!ok) return false; store.set("kn_me", b.dataset.id); dlg.close(); loading(); await loadUser(b.dataset.id); return true; }));
 }
 function pinBox(title, fn){
