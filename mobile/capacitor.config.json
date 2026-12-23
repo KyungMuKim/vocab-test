@@ -1,0 +1,2 @@
+{ "appId":"com.kyungmukim.kkeonaevoca","appName":"꺼내보카","webDir":"www","backgroundColor":"#0f5257",
+  "plugins":{ "StatusBar":{ "style":"DARK","overlaysWebView":true } } }

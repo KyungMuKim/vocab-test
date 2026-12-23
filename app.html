@@ -124,6 +124,10 @@ const APP = {
   AGAIN_DAYS: [2,5,10],           // 앱에서 꺼낸 뒤 다시 물어볼 간격(일)
   MAX_TRIES: 4, IDLE: 60
 };
+/* 스토어 앱(Capacitor)에서는 화면·단어자료를 앱 안에 넣고, 시험 규칙만 웹의 index.html에서 읽음 */
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const RULES = NATIVE ? "https://kyungmukim.github.io/vocab-test/index.html" : "index.html";
+const PLUG = n => NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins[n] : null;
 const DAY = 86400000, $ = id => document.getElementById(id), root = $("app"), dlg = $("dlg");
 const store = { get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }, del(k){ try{ localStorage.removeItem(k); }catch(e){} } };
 const kst = t => new Date(new Date(t).getTime() + 9*3600000).toISOString().slice(0,10);
@@ -136,6 +140,9 @@ const sentHTML = s => E(s).replace(/&lt;(\/?)b&gt;/g, "<$1b>");
 const same = a => String(a||"").normalize("NFC").replace(/[\s.,~·'"]/g,"");
 function josa(w, a, b){ const c = w.charCodeAt(w.length-1); return w + ((c >= 0xAC00 && c <= 0xD7A3) ? ((c-0xAC00)%28 ? a : b) : b); }
 
+/* 오프라인용 기기 저장소: 마지막으로 읽은 시험 규칙과 내 단어 */
+function idb(op, k, v){ return new Promise(res => { try{ const q = indexedDB.open("kkeonae", 1); q.onupgradeneeded = () => q.result.createObjectStore("kv"); q.onerror = () => res(null);
+  q.onsuccess = () => { try{ const st = q.result.transaction("kv", op === "get" ? "readonly" : "readwrite").objectStore("kv"), x = op === "get" ? st.get(k) : op === "del" ? st.delete(k) : st.put(v, k); x.onsuccess = () => { res(x.result ?? null); q.result.close(); }; x.onerror = () => res(null); }catch(e){ res(null); } }; }catch(e){ res(null); } }); }
 /* ---------- 시험 규칙 읽기 ---------- */
 let C = null, clockOff = 0, SD = null;
 class ShiftDate extends Date { constructor(...a){ if(a.length) super(...a); else super(Date.now() + clockOff); } static now(){ return Date.now() + clockOff; } }
@@ -148,8 +155,8 @@ function makeCore(html){
 }
 async function loadCore(){
   const get = async u => { const r = await fetch(u, { cache:"no-cache" }); if(!r.ok) throw new Error(r.status); return r.text(); };
-  try{ C = makeCore(await get("index.html")); }
-  catch(e){ console.warn("index.html 규칙을 읽지 못해 고정본을 씁니다", e); C = makeCore(await get(APP.FALLBACK_CORE)); }
+  try{ const t = await get(RULES); C = makeCore(t); idb("set", "core", t); }
+  catch(e){ console.warn("시험 규칙을 읽지 못해 저장본을 씁니다", e); const t = await idb("get", "core"); C = makeCore(t || await get(APP.FALLBACK_CORE)); }
 }
 async function loadSD(){
   const r = await fetch("study_data.json"); SD = r.ok ? await r.json() : { units:{}, words:{} };
@@ -188,11 +195,21 @@ function describe(t, ko, hby, school){
 }
 
 async function loadUser(id, preview){
+  try{ await loadOnline(id, preview); if(!preview){ const { byId, ...keep } = U; idb("set", "me", keep); } }
+  catch(e){
+    const s = preview ? null : await idb("get", "me"); if(!s || s.st.id !== id) throw e;
+    const today = kst(Date.now()); U = { ...s, offline:true, today, date: s.date && s.date >= today ? s.date : null, byId:Object.fromEntries(s.targets.map(w => [w.id,w])) }; U.isToday = U.date === today;
+    const has = new Set(U.events.map(x => x.id)); (store.get("kn_out_" + id) || []).forEach(p => { if(!has.has(p.id)) U.events.push({ id:p.id, w:p.word_id, p:p.phase, s:p.stage, r:p.result, a:p.answer, t:Date.parse(p.at) }); });
+    home();
+  }
+}
+async function loadOnline(id, preview){
   const { data: st, error } = await C.sb.from("students").select("id,name,class_day,grade").eq("id", id).eq("active", true).maybeSingle();
   if(error) throw error;
   if(!st){ store.del("kn_me"); return login(); }
   clockOff = 0;
   const [hist, ev] = await Promise.all([C.loadHistory(id), C.sb.rpc("app_recall_state", { p_student:id })]);
+  if(ev.error) throw ev.error;
   /* 다음 시험일: 오늘 이미 봤으면 다음 수업일 */
   const today = kst(Date.now()), days = APP.DAYS_BY_ID[id] || APP.DAYS[st.class_day] || null;
   const tookToday = hist.attempts.some(a => kst(a.taken_at) === today);
@@ -260,7 +277,7 @@ function plan(){
 const DR = [["다음 시험", w => w.streak === 0], ["2주 뒤", w => !w.known && w.streak === 1], ["4주 뒤", w => !w.known && w.streak === 2], ["8주 뒤", w => !w.known && w.streak >= 3], ["3개월 뒤", w => w.known && w.streak > 0]];
 const barHTML = (extra) => `<div class="bar"><b>꺼내보카</b><span></span>${extra || ""}</div>`;
 function home(){
-  stopClock(); Q = null; window.scrollTo(0,0); unsub();
+  stopClock(); Q = null; window.scrollTo(0,0); unsub(); if(!U.preview) schedule();
   const P = plan(), n = Math.min(APP.BUNDLE, P.remain), t = U.test, pool = U.hist.srPool;
   const cnt = DR.map(([,f]) => pool.filter(f).length), mx = Math.max(1, ...cnt);
   const nNew = U.targets.filter(w => w.type === "new").length, nRev = U.targets.length - nNew;
@@ -268,15 +285,15 @@ function home(){
     : `${t.round}회차 시험 단어는 ${[nNew && !U.poolMode ? `신규 ${nNew}개 (${C.unitNames(t.newUnits)})` : "", nRev ? `복습 ${nRev}개` : ""].filter(Boolean).join(", ") || "아직 없어요"}${nNew || nRev ? "예요." : ""}`;
   const when = !U.date ? "" : U.isToday ? "" : P.left === 1 ? `시험은 내일, ${dLabel(U.date)}이에요.` : `시험은 ${P.left}일 뒤, ${dLabel(U.date)}이에요.`;
   let h1, btn;
-  if(!U.targets.length){ h1 = "지금은 꺼낼 단어가 없어요"; btn = `<a class="main" style="text-decoration:none" href="index.html">시험 화면으로 가기</a>`; }
-  else if(U.isToday){ h1 = "오늘은 시험 보는 날이에요"; btn = `<p style="margin-bottom:14px">직전에 몰아서 외우면 오늘 점수만 오르고 금방 잊어요. 지금까지 꺼낸 만큼 보고 오면 돼요.</p><a class="main" style="text-decoration:none" href="index.html">시험 보러 가기</a><button class="sec" style="margin-top:10px" onclick="begin(8)">8개만 가볍게 꺼내 보기</button>`; }
+  if(!U.targets.length){ h1 = "지금은 꺼낼 단어가 없어요"; btn = `${NATIVE ? "" : `<a class="main" style="text-decoration:none" href="index.html">시험 화면으로 가기</a>`}`; }
+  else if(U.isToday){ h1 = "오늘은 시험 보는 날이에요"; btn = `<p style="margin-bottom:14px">직전에 몰아서 외우면 오늘 점수만 오르고 금방 잊어요. 지금까지 꺼낸 만큼 보고 오면 돼요.</p>${NATIVE ? "" : `<a class="main" style="text-decoration:none;margin-bottom:10px" href="index.html">시험 보러 가기</a>`}<button class="sec" onclick="begin(8)">8개만 가볍게 꺼내 보기</button>`; }
   else if(!P.remain){ h1 = P.pick.length ? "오늘 몫을 다 꺼냈어요" : "시험 단어를 모두 꺼냈어요"; btn = `<p style="margin-bottom:14px">${P.pick.length ? "한 번에 몰아서 하는 것보다 내일 다시 꺼내는 편이 오래 남아요." : "시험 때까지 며칠 간격으로 다시 물어볼게요."}</p>${P.pick.length ? `<button class="sec" onclick="begin()">한 묶음 더 꺼내기</button>` : ""}`; }
   else { h1 = P.done ? `오늘은 ${P.remain}개 남았어요` : `오늘은 ${P.remain}개만 꺼내면 돼요`; btn = `<button class="main" onclick="begin()">${n}개 꺼내기</button>`; }
   const peek = P.pick.slice(0,3);
   const vol = U.hist.attempts.filter(a => a.rev_total > 0).slice(-6), nextRev = !U.hidden ? (t.review||[]).length : 0, vm = Math.max(1, nextRev, ...vol.map(a => a.rev_total));
   root.innerHTML = `<div class="top"><div class="wrap">
     ${barHTML(`<span style="flex:none">${E(U.st.name)}</span><button onclick="${U.preview ? "teacher()" : "leave()"}">${U.preview ? "미리보기 닫기" : "이름 바꾸기"}</button>`)}
-    <h1>${h1}</h1><p class="s" style="margin:8px 0 18px">${when} ${what}</p>${btn}
+    <h1>${h1}</h1><p class="s" style="margin:8px 0 18px">${U.offline ? "인터넷이 끊겨 있어서 마지막으로 받은 단어로 연습해요. 기록은 연결되면 보내요. " : ""}${when} ${what}</p>${btn}
     <div class="cab" aria-label="내 단어 서랍">
       ${peek.length ? `<div class="peek" aria-hidden="true">${peek.map(w => `<i class="en">${E(w.dir === "en" ? "내신" : w.en)}</i>`).join("")}</div>` : ""}
       ${DR.map(([l],i) => `<button class="dr" onclick="drawer(${i})"><span class="tag">${l}</span><span class="meter"><u style="width:${Math.round(cnt[i]/mx*100)}%"></u></span><b>${cnt[i]}개</b></button>`).join("")}
@@ -288,7 +305,7 @@ function home(){
       <div class="prog" style="background:var(--line);height:12px;margin-top:12px"><u style="width:${Math.round(P.ready/U.targets.length*100)}%;background:var(--steel-l)"></u></div></section>` : ""}
     ${vol.length > 1 ? `<section class="block"><h2>시험 복습 문항 수</h2><p class="s">복습 문항은 벌이 아니라 남아 있는 오답의 결과예요. 틀린 단어를 맞히면 줄어요.</p>
       <div class="vol">${vol.map(a => `<div><b>${a.rev_total}</b><u style="height:${Math.max(3, a.rev_total/vm*64)}px"></u><span>${a.round}회차</span></div>`).join("")}${nextRev ? `<div class="nx"><b>${nextRev}</b><u style="height:${Math.max(3, nextRev/vm*64)}px"></u><span>다음</span></div>` : ""}</div></section>` : ""}
-    <div class="tabs"><button class="sec" onclick="roots()">어근으로 묶어 보기</button><button class="sec" onclick="why()">왜 이렇게 하나요</button></div>
+    <div class="tabs"><button class="sec" onclick="roots()">어근으로 묶어 보기</button><button class="sec" onclick="why()">왜 이렇게 하나요</button>${NATIVE ? `<button class="sec" onclick="remind()">매일 알림</button><button class="sec" onclick="privacy()">개인정보 안내</button>` : ""}</div>
   </div>`;
 }
 
@@ -470,7 +487,7 @@ document.addEventListener("visibilitychange", () => { if(document.visibilityStat
 
 /* ---------- 앱 설치 ---------- */
 const UA = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1), isAnd = /Android/.test(UA);
-const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBA[NV]|Line\//i.test(UA), isApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBA[NV]|Line\//i.test(UA), isApp = NATIVE || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 let ask4 = null;
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); ask4 = e; });
 window.addEventListener("appinstalled", () => { const x = document.querySelector(".inst"); if(x) x.remove(); });
@@ -500,8 +517,30 @@ window.addEventListener("popstate", () => {
 /* 앱을 켜 둔 채 날짜가 바뀌면 오늘 몫을 새로 계산 */
 document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible" && U && !Q && !dlg.open && kst(Date.now()) !== U.today) loadUser(U.st.id, U.preview).catch(fail); });
 
+/* ---------- 매일 알림 (스토어 앱) ---------- */
+async function schedule(){   // 앞으로 7일치를 다시 예약. 오늘 몫을 마친 날과 시험 날은 울리지 않음
+  const N = PLUG("LocalNotifications"), r = store.get("kn_rem"); if(!N) return;
+  try{ await N.cancel({ notifications:[1,2,3,4,5,6,7].map(id => ({ id })) }); if(!r || !U || !U.targets.length) return;
+    const [h,m] = r.split(":").map(Number), P = plan(), list = [];
+    for(let i=0; i<7; i++){ const at = new Date(); at.setDate(at.getDate()+i); at.setHours(h,m,0,0); const d = kst(at); if(at <= new Date() || d === U.date || (i === 0 && !P.remain)) continue; list.push({ id:i+1, title:"꺼내보카", body:"오늘 몫의 단어를 꺼내 볼 시간이에요.", schedule:{ at } }); }
+    if(list.length) await N.schedule({ notifications:list }); }catch(e){ console.warn(e); }
+}
+window.remind = function(){ const cur = store.get("kn_rem"); sheet(`<h2>매일 알림</h2><p>정한 시간에 오늘 몫을 알려 드려요. 다 꺼낸 날과 시험 보는 날에는 울리지 않아요.</p><label for="rt" class="ask" style="display:block;margin-top:16px">알림 시간</label><input class="in" type="time" id="rt" value="${E(cur || "19:00")}"><p class="note" id="rn" role="status"></p><button class="main" onclick="remindSet()">이 시간에 알림 받기</button>${cur ? `<button class="lnk" style="width:100%;text-align:center" onclick="store.del('kn_rem');schedule();dlg.close()">알림 끄기</button>` : ""}`); };
+window.remindSet = async function(){ const N = PLUG("LocalNotifications"), v = $("rt").value; if(!N || !v) return; const p = await N.requestPermissions(); if(p.display !== "granted"){ $("rn").textContent = "휴대폰 설정에서 꺼내보카의 알림을 켜 주세요."; return; } store.set("kn_rem", v); await schedule(); dlg.close(); };
+window.privacy = function(){ sheet(`<h2>개인정보 안내</h2><p><b>저장하는 것</b> 이름, 반, 단어시험 답과 점수, 앱에서 쓴 답, 공부 시간이에요.</p><p><b>쓰는 곳</b> 내 단어를 골라 주고 선생님이 학습을 돕는 데만 써요. 광고나 추적에는 쓰지 않아요.</p><p><b>지우고 싶을 때</b> 보호자나 학생이 선생님께 말씀하시면 지워 드려요.</p>`); };
+if(NATIVE){ const A = PLUG("App"); if(A) A.addListener("backButton", ({ canGoBack }) => { if(canGoBack || dlg.open || Q) history.back(); else A.exitApp(); }); const B = PLUG("StatusBar"); if(B) B.setStyle({ style:"DARK" }).catch(() => {}); }
+
 /* ---------- 들어가기 ---------- */
+function nativeLogin(){   // 스토어 앱은 누구나 받을 수 있으므로 학생 이름 목록을 보여 주지 않음
+  root.innerHTML = `<div class="top"><div class="wrap">${barHTML()}<h1>단어를 꺼내 볼까요?</h1><p class="s" style="margin-top:6px">학원에서 받은 이름과 비밀번호로 들어와요. 한 번 들어오면 다시 묻지 않아요.</p></div></div>
+  <form class="wrap" id="nf" style="padding-top:26px"><label class="ask" for="nm" style="display:block">이름</label><input class="in" id="nm" autocomplete="off" maxlength="20"><label class="ask" for="np" style="display:block;margin-top:22px">비밀번호 4자리</label><input class="in pin" id="np" type="password" inputmode="numeric" maxlength="4" autocomplete="off"><p class="note" id="nn" role="status"></p><button class="main" id="nb" style="margin-top:8px">들어가기</button><button type="button" class="lnk" style="width:100%;text-align:center;margin-top:10px" onclick="privacy()">개인정보 안내</button></form>`;
+  $("nf").onsubmit = async e => { e.preventDefault(); const n = $("nm").value.trim(), p = $("np").value.trim(); if(!n || !/^\d{4}$/.test(p)){ $("nn").textContent = "이름과 숫자 4자리를 넣어 주세요."; return; } $("nb").disabled = true;
+    try{ const { data, error } = await C.sb.rpc("app_login", { p_name:n, p_pin:p }); if(error) throw error;
+      if(data.locked) $("nn").textContent = "여러 번 틀려서 잠시 잠겼어요. 15분 뒤에 다시 해 주세요."; else if(!data.id){ $("nn").textContent = "이름이나 비밀번호가 달라요."; $("np").value = ""; } else { store.set("kn_me", data.id); loading(); return await loadUser(data.id); } }
+    catch(x){ if($("nn")) $("nn").textContent = "연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요."; else fail(x); } if($("nb")) $("nb").disabled = false; };
+}
 async function login(){
+  if(NATIVE) return nativeLogin();
   const { data, error } = await C.sb.from("students").select("id,name,class_day").eq("active", true).neq("track","interview").order("name"); if(error) throw error;
   const g = {}; data.forEach(s => (g[C.classLabel(s.class_day)] = g[C.classLabel(s.class_day)] || []).push(s));
   root.innerHTML = `<div class="top"><div class="wrap">${barHTML(`<button onclick="teacher()">선생님</button>`)}<h1>단어를 꺼낼 사람은 누구인가요?</h1><p class="s" style="margin-top:6px">비밀번호는 단어시험과 같아요. 한 번 들어오면 이 기기에서는 다시 묻지 않아요.</p></div></div>
@@ -514,7 +553,7 @@ function pinBox(title, fn){
   $("pf").onsubmit = async e => { e.preventDefault(); const p = $("pin").value.trim(); if(!/^\d{4}$/.test(p)){ $("pn").textContent = "숫자 4자리를 넣어 주세요."; return; } $("pb").disabled = true;
     try{ if(await fn(p) === false){ $("pn").textContent = "비밀번호가 달라요. 이름도 다시 확인해 주세요."; $("pin").value = ""; $("pin").focus(); } }catch(x){ if($("pn")) $("pn").textContent = "연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요."; else fail(x); } if($("pb")) $("pb").disabled = false; };
 }
-window.leave = function(){ store.del("kn_me"); U = null; login().catch(fail); };
+window.leave = function(){ store.del("kn_me"); idb("del", "me"); U = null; login().catch(fail); };
 const loading = () => { root.innerHTML = `<div class="top"><div class="wrap">${barHTML()}<h1>내 서랍을 여는 중이에요</h1></div></div>`; };
 function fail(e){ console.error(e); root.innerHTML = `<div class="top"><div class="wrap">${barHTML()}<h1>단어를 불러오지 못했어요</h1><p style="margin:8px 0 18px">인터넷 연결을 확인하고 다시 열어 주세요. 연습 기록은 이 기기에 남아 있어요.</p><button class="main" onclick="location.reload()">다시 열기</button></div></div>`; }
 
@@ -536,7 +575,7 @@ function teacherView(){
 }
 
 window.boot = async function(){
-  try{ if(!C) await Promise.all([loadCore(), loadSD()]); const me = store.get("kn_me"); if(location.hash === "#teacher"){ await login(); teacher(); } else if(me) await loadUser(me); else await login(); }catch(e){ fail(e); }
+  try{ if(!C) await Promise.all([loadCore(), loadSD()]); const me = store.get("kn_me"); if(!NATIVE && location.hash === "#teacher"){ await login(); teacher(); } else if(me) await loadUser(me); else await login(); }catch(e){ fail(e); }
 };
 boot();
 </script>
