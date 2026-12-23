@@ -28,10 +28,15 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
-          script: adb install mobile/out/app-debug.apk && adb shell am start -n com.kyungmukim.kkeonaevoca/.MainActivity && sleep 25 && adb exec-out screencap -p > mobile/android.png && adb shell uiautomator dump /sdcard/u.xml && adb shell cat /sdcard/u.xml | grep -o 'text="[^"]*"' | sort -u
+          script: adb install mobile/out/app-debug.apk && adb shell am start -n com.kyungmukim.kkeonaevoca/.MainActivity && sleep 25 && adb exec-out screencap -p > mobile/android.png && adb logcat -d | grep -iE "Capacitor|chromium" | tail -20
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-screen, path: mobile/android.png, if-no-files-found: ignore }
+      - name: 실행 화면 글자 확인
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-kor > /dev/null
+          T=$(tesseract android.png - -l kor+eng 2>/dev/null | tr '\n' ' '); echo "::notice::SCREEN $T"
+          echo "$T" | tr -d ' ' | grep -q "비밀번호"
   ios:
     strategy: { fail-fast: false, matrix: { os: [xcode-27, macos-26] } }
     runs-on: ${{ matrix.os }}
