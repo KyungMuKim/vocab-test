@@ -28,12 +28,13 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
-          script: adb install mobile/out/app-debug.apk && adb shell am start -n com.kyungmukim.kkeonaevoca/.MainActivity && sleep 25 && adb exec-out screencap -p > mobile/android.png
+          script: adb install mobile/out/app-debug.apk && adb shell am start -n com.kyungmukim.kkeonaevoca/.MainActivity && sleep 25 && adb exec-out screencap -p > mobile/android.png && adb shell uiautomator dump /sdcard/u.xml && adb shell cat /sdcard/u.xml | grep -o 'text="[^"]*"' | sort -u
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-screen, path: mobile/android.png, if-no-files-found: ignore }
   ios:
-    runs-on: macos-26
+    strategy: { fail-fast: false, matrix: { os: [xcode-27, macos-26] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults: { run: { working-directory: mobile } }
     steps:
@@ -51,7 +52,8 @@ jobs:
           xcrun simctl boot $UDID && xcrun simctl bootstatus $UDID
           xcrun simctl install $UDID dds/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch $UDID com.kyungmukim.kkeonaevoca && sleep 25 && xcrun simctl io $UDID screenshot ios.png
+          swift scripts/readscreen.swift ios.png
         shell: bash -eo pipefail {0}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: ios-screen, path: mobile/ios.png, if-no-files-found: ignore }
+        with: { name: "ios-screen-${{ matrix.os }}", path: mobile/ios.png, if-no-files-found: ignore }
