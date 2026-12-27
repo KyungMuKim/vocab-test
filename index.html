@@ -209,6 +209,11 @@ const CONFIG = {
   MON_CLASSES: ["7Har","7Stan"],
   /* 날짜·반 지정 신규 단원(2026-12-21, Dean): 클래스룸 공지 범위대로 중1 Har·Stan 전원 신규 = 3단원 하나. 그 날짜(KST)에만 적용되고 이미 본 단원이면 정규 규칙으로 */
   CLASS_UNITS_BY_DATE: { "2026-12-21": { classDays: ["7Har","7Stan"], units: [3] } },
+  /* 반 진도표(2026-12-27, Dean: 결석해도 과제가 쌓이지 않고 복귀일 반 진도에 합류) — 클래스룸 공지 범위.
+     시험일(date)까지는 그 범위를 신규로 출제하고 공부 페이지에도 미리 보여 줌(요일별 단원 수 규칙보다 우선).
+     그 범위보다 앞 단원과, 날짜가 지난 범위는 안 봤어도 신규에서 건너뜀. 진단고사(0회차)·복습만 기간에는 영향 없음. */
+  CLASS_PLAN: [ { date: "2026-12-28", classDays: ["7Har","7Stan"], units: [4,5] },
+                { date: "2026-12-29", classDays: ["8Har","8Stan"], units: [43,44] } ],
   /* ===== 공통 진단고사 (2026-12-14, Dean): 중1·중2 Har/Stan 첫 수업(12/14 월·12/15 화) =====
      dates(KST)에 classDays 학생이 시험을 열면 정규 시험 대신 wordIds 50단어(능률보카 1~60단원에서 한 번 뽑아 고정)를 출제 — 모두 같은 단어, 순서만 학생별로 섞임.
      기존 학생은 그 회차 번호(N회차)로, 응시 0건인 신규 학생은 0회차로 저장(new_units=[] · 전 문항 item_type "new" → new_score/50).
@@ -542,6 +547,12 @@ async function buildTest(student, hist, opts){
   /* 2026-12-15 Dean: 진단을 지연 응시일(lateByName, 12/17)에 본 학생은 그날 반이 본 신규 단원(lateSkipUnits)을 건너뛰어 반과 같은 진도로 — 12/22(화)=[40,41] */
   { const _c0 = CONFIG.COMMON_DIAG || {}, _l0 = (_c0.lateByName||{})[student.name];
     if(_l0 && hist.attempts.some(a => isCommonDiagAtt(a) && kstDate(a.taken_at) === _l0)) ((_c0.lateSkipUnits||{})[_l0]||[]).forEach(u => { if(!_skip.includes(u)) _skip.push(u); }); }
+  /* 반 진도표(CLASS_PLAN): 지난 범위 전부 + 다음 범위보다 앞 단원은 건너뜀 */
+  const _plToday = kstDate(Date.now());
+  const _plAll = (CONFIG.CLASS_PLAN||[]).filter(p => p.classDays.includes(student.class_day)).sort((x,y) => x.date < y.date ? -1 : 1);
+  const _plNext = _plAll.find(p => p.date >= _plToday && !p.units.some(u => hist.covered.includes(u))) || null;
+  const _plUpTo = Math.max(0, ..._plAll.map(p => p.date < _plToday ? Math.max(...p.units) : Math.min(...p.units) - 1));
+  for(let u=1; u<=_plUpTo; u++) if(!_skip.includes(u)) _skip.push(u);
   const round = hist.attempts.length ? hist.attempts.length + (_cu.roundOffset || 0) : 0;  // 응시 0건이면 roundOffset이 있어도 0회차(진단고사) — 중도 합류 학생은 진단 먼저 보고 다음 시험부터 반 회차에 합류 (2026-10-13 이민정)
   /* 워드마스터 트랙(class_day "WM"): 출제 단원 범위를 능률보카(1~60)에서 WM 단원대로 교체 */
   const _wm = (student.class_day === "WM") ? (CONFIG.WM || { unitMin:801, unitMax:805, nCount:1, diagAll:true }) : null;
@@ -735,6 +746,7 @@ async function buildTest(student, hist, opts){
     newUnits = (_fu && (_fu.round ? round === _fu.round : !_fu.units.some(u=>hist.covered.includes(u)))) ? _fu.units.slice() : remaining.slice(0, nCount);  // FORCE_UNITS_BY_ID: 지정 단원이 아직 미응시면 그대로 출제(요일·parity 무시). round 지정 시엔 covered 무관하게 그 회차에만 적용(2026-10-19)
     const _cud = (CONFIG.CLASS_UNITS_BY_DATE||{})[_todayKST];
     if(_cud && _cud.classDays.includes(student.class_day) && !_cud.units.some(u=>hist.covered.includes(u))) newUnits = _cud.units.slice();  // 클래스룸 공지 범위(2026-12-21)
+    if(_plNext) newUnits = _plNext.units.slice();  // 반 진도표(2026-12-27)
   }
 
   let items = [];
