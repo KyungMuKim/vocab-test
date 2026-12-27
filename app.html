@@ -535,7 +535,9 @@ function teacherView(){
   root.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { loading(); loadUser(b.dataset.p, true).catch(fail); });
 }
 
+const CLOSED = true;   // 서비스 전(2026-12-27, Dean): 준비 중 화면으로 막음. 다시 열 때 false
 window.boot = async function(){
+  if(CLOSED){ root.innerHTML = `<div class="top"><div class="wrap">${barHTML()}<h1>아직 준비 중이에요</h1><p style="margin:8px 0 18px">단어시험과 단어 공부는 단어시험 사이트에서 해 주세요.</p><a class="main" style="text-decoration:none" href="index.html">단어시험 사이트로 가기</a></div></div>`; return; }
   try{ if(!C) await Promise.all([loadCore(), loadSD()]); const me = store.get("kn_me"); if(location.hash === "#teacher"){ await login(); teacher(); } else if(me) await loadUser(me); else await login(); }catch(e){ fail(e); }
 };
 boot();
