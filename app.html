@@ -118,7 +118,7 @@ dialog h2{ margin-bottom:10px; } dialog p+p{ margin-top:12px; }
 const APP = {
   FALLBACK_CORE: "https://cdn.jsdelivr.net/gh/KyungMuKim/vocab-test@7f5f7a5/index.html",  // index.html 구조가 바뀌어 못 읽을 때만 쓰는 고정본
   DAYS: { "8Har":[2,4], "8Stan":[2,4], "화":[2,4], "7Har":[1,5], "7Stan":[1,5], "화목":[2,4], "월금":[1,5] },   // 수업(시험) 요일: 0=일
-  DAYS_BY_ID: { "833a6f7f-c047-4c66-89e0-1fe36d2ee112":[5,0], "c6e7859d-331c-4ac9-8866-af1c9c18c438":[1,5], "e0b2109d-00fc-4502-a90f-7f4556cfdf0d":[1,4] },
+  DAYS_BY_ID: { "833a6f7f-c047-4c66-89e0-1fe36d2ee112":[5,0], "c6e7859d-331c-4ac9-8866-af1c9c18c438":[1,5], "e0b2109d-00fc-4502-a90f-7f4556cfdf0d":[2,4] },
   NO_TEST_DATES: ["2027-01-01"],              // 휴강일 "YYYY-MM-DD" — 넣으면 다음 시험일 계산에서 건너뜀
   BUNDLE: 12, DAY_MIN: 8, DAY_MAX: 24, DUE_MAX: 8,   // 한 묶음 / 하루 몫 하한·상한 / 다시 꺼낼 단어 상한
   AGAIN_DAYS: [2,5,10],           // 앱에서 꺼낸 뒤 다시 물어볼 간격(일)
