@@ -892,6 +892,36 @@ async function roundStats(att, day){
   return out;
 }
 
+/* ===== 새 버전 자동 확인 (2026-12-29, Dean) =====
+   오래 열어 둔 화면이 옛 출제 규칙으로 시험을 내던 문제(12/28 김아로: 4·5단원 대신 2·4단원) 방지.
+   서버의 index.html에 지금 실행 중인 스크립트가 그대로 들어 있는지 비교 → 다르면 새로 불러옴. 버전 번호를 따로 올릴 필요 없음.
+   시험을 푸는 중에는 부르지 않음. 확인이 안 되면(오프라인·5초 초과) 그대로 진행. */
+const MAIN_SRC = document.currentScript ? document.currentScript.textContent : "";
+const _hash = t => { let h = 5381; for(let i=0;i<t.length;i++) h = ((h*33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
+const BOOT_V = new URLSearchParams(location.search).get("_v");   // 방금 자동으로 새로 불러온 경우 = 그때 서버 버전. 같은 버전으로는 다시 불러오지 않음(무한 반복 방지)
+if(BOOT_V){ try{ const u = new URL(location.href); u.searchParams.delete("_v"); history.replaceState(null, "", u.pathname + u.search); }catch(e){} }
+async function newVersion(){
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 5000);
+  try{
+    const r = await fetch(location.pathname, { cache: "no-cache", signal: ctl.signal });
+    if(!r.ok) return null;
+    const t = (await r.text()).replace(/\r\n?/g, "\n");
+    if(!t.includes("window.startTest = ") || !/<\/html>\s*$/.test(t)) return null;   // 우리 페이지가 온전히 온 것이 아니면 무시
+    if(!MAIN_SRC || t.includes(MAIN_SRC)) return null;
+    const v = _hash(t);
+    return v === BOOT_V ? null : v;
+  }catch(e){ return null; } finally{ clearTimeout(tm); }
+}
+/* 새 버전이 있으면 새로 불러오고 true. still: 확인하는 사이 학생이 다른 화면(시험 등)으로 넘어갔으면 불러오지 않음 */
+async function refreshIfOld(params, still){
+  const v = await newVersion();
+  if(!v || (still && !still())) return false;
+  const q = new URLSearchParams(params || {}); q.set("_v", v);
+  app.innerHTML = `<div class="card"><h2>새 버전으로 바꾸는 중이에요</h2><div class="sub">잠시만 기다려 주세요.</div></div>`;
+  location.replace(location.pathname + "?" + q);
+  return true;
+}
+
 /* ================= 학생 화면 ================= */
 /* 내신 단어시험 배너에 띄울 학교: EXAM_EE.bannerSchools 중 시험 마지막 날(untilBySchool)이 안 지난 학교 */
 function naesinBannerSchools(){
@@ -916,6 +946,7 @@ window.naesinHome = async function(){
      <div class="row"><button class="btn-ghost btn-sm" onclick="home()">← 단어시험 첫 화면으로</button></div>
    </div>`;
 };
+let HOME_SEEN = false;
 async function home(){
   NAESIN = false;
   app.innerHTML = `<div class="card"><h1>단어시험 🧠</h1><div class="sub">불러오는 중...</div></div>`;
@@ -928,10 +959,13 @@ async function home(){
    <div class="card">
      <h1>단어시험 🧠</h1>
      ${_nBanner}
+     ${BOOT_V && !HOME_SEEN ? '<div class="pill">시험 페이지가 새 버전으로 바뀌었어요. 이름을 다시 선택해 주세요.</div>' : ""}
      <div class="sub">이름을 선택하세요</div>
      ${students.map(s=>`<button class="student-btn" onclick='pickStudent(${JSON.stringify(s)})'>${esc(s.name)}</button>`).join("") || '<div class="pill">등록된 학생이 없어요. 선생님 모드에서 학생을 추가하세요.</div>'}
      <div class="row"><button class="btn-ghost btn-sm" onclick="teacherLogin()">🔑 선생님</button></div>
    </div>`;
+  HOME_SEEN = true;
+  refreshIfOld(null, () => !!app.querySelector(".student-btn"));
 }
 
 /* 1단계: 본인 확인 게이트 (다른 학생 계정 응시 방지) */
@@ -955,6 +989,7 @@ window.pickStudent = function(student){
   const inp = document.getElementById("pinInput");
   inp.focus();
   inp.addEventListener("keydown", e=>{ if(e.key==="Enter") pinGo(student, false); });
+  refreshIfOld(null, () => inp.isConnected && !inp.value);
 };
 
 /* PIN 검증 후 진행 (비밀번호는 서버에서만 대조 — 화면/코드에 노출 안 됨) */
@@ -977,6 +1012,7 @@ window.pinGo = async function(student, resume){
 /* 2단계: 시험 준비 or 이어하기 */
 window.proceedStudent = async function(student, resume){
   app.innerHTML = `<div class="card"><h2>${esc(student.name)}</h2><div class="sub">시험 준비 중...</div></div>`;
+  if(!resume && await refreshIfOld()) return;
   const hist = await loadHistory(student.id);
 
   if(resume){
@@ -997,7 +1033,7 @@ window.proceedStudent = async function(student, resume){
   }
 
   const test = await buildTest(student, hist, { naesin: NAESIN });
-  S = { student, hist, test };
+  S = { student, hist, test, day: kstDate(Date.now()) };
   let body;
   if(NAESIN && !(test && test.ee)){
     body = `<div class="pill">지금은 내신 단어시험 기간이 아니에요.<br><span class="small">첫 화면에서 이름을 골라 정규 단어시험을 보면 돼요.</span></div>`;
@@ -1062,7 +1098,13 @@ window.proceedStudent = async function(student, resume){
   }
 };
 
-window.startTest = function(){
+window.startTest = async function(){
+  if(S.starting) return; S.starting = true;   // 두 번 눌러도 한 번만
+  const _btn = app.querySelector(".btn-primary"); if(_btn){ _btn.disabled = true; _btn.textContent = "시험 준비 중..."; }
+  const _st = S, _ok = () => S === _st && !!_btn && _btn.isConnected;
+  if(await refreshIfOld(null, _ok)) return;
+  if(!_ok()) { _st.starting = false; return; }   // 확인하는 사이 다른 화면으로 나감
+  if(S.day !== kstDate(Date.now())) return proceedStudent(S.student, false);   // 준비 화면을 켜 둔 채 날짜가 바뀌었으면 오늘 범위로 다시 준비
   S.queue = [...S.test.items, ...S.test.review];
   S.answers = new Array(S.queue.length).fill("");
   S.idx = 0; S.maxIdx = 0; S.fixMode = false; S.gridOpen = false;
@@ -1823,6 +1865,7 @@ window.openStudy = async function(studentId, src, kind){
   try{ history.replaceState(null, "", "?study=" + encodeURIComponent(studentId) + (kind === "new" ? "&kind=new" : "")); }catch(e){}
   const KN = kind === "new" ? "신규" : "복습";
   app.innerHTML = `<div class="card"><h2>📖 ${KN} 공부</h2><div class="sub">내 ${KN} 단어를 불러오는 중...</div></div>`;
+  if(await refreshIfOld(Object.fromEntries(Object.entries({ study: studentId, src, kind }).filter(e => e[1])))) return;
   const { data: st, error } = await sb.from("students").select("id,name,class_day,grade,track").eq("id", studentId).maybeSingle();
   if(error || !st){ app.innerHTML = `<div class="card"><h2>📖 복습 공부</h2><div class="pill">학생 정보를 찾을 수 없어요. 선생님께 QR 코드를 다시 받아 주세요.</div><button class="btn-ghost" onclick="studyHome()">처음으로</button></div>`; return; }
   const [hist, SD] = await Promise.all([loadHistory(st.id), loadStudyData()]);
