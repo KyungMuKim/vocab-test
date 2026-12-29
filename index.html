@@ -99,6 +99,10 @@ const CONFIG = {
   REVIEW_MAX: 60,                   // 복습 섹션 최대 문항 수 (오답+SR+probe 합산 상한)
   RANDOM_MIN: 10,                   // 복습 중 오답 외(SR 주기복습+전범위 probe) 최소 보장 문항 수 (2026-10-26 Dean) — 오답풀이 상한에 닿아도 옛 단원 점검이 0이 되지 않게
   DIAG_WRONG_CAP: 60,               // 진단 직후 1회차: 진단 오답 전부 출제(이 개수 상한)
+  /* 맞힌 단어 확인 자리 배분(2026-12-29 Dean): 오답 외 복습 자리(보통 20)를 1번 맞힌 단어 10 · 2번 이상 연속 맞힌 단어 5(오래 밀린 순) · 아는 단어 재확인 5(없으면 새 랜덤)로 나눔.
+     복습 총 문항 수는 이전 규칙과 같음(최소 20 유지). 모자란 칸은 다른 칸이 채움. 10자리면 5·3·2.
+     fromKST부터 적용 — 그 전에는 마지막 응시가 lastTestFrom 이후인 학생(=다음 시험이 새 규칙)에게만. 끄는 법: null */
+  SR_MIX: { fromKST: "2026-12-30", lastTestFrom: "2026-12-28" },
   SR_INTERVALS: [1,4,8,16],         // streak별 재출제 간격(회차): 오답 다음 시험, 첫 정답 4(2주), 2연속 8(4주), 3연속+ 16(8주)
   KNOWN_INTERVAL: 26,               // 첫 노출(진단·probe) 정답 - 원래 알던 단어로 분류, 26회차(약 3개월) 뒤 재확인
   REVIEW_MAX_BY_NAME: { "서승원": 40, "김규현": 40 },  // 학생별 복습 상한 오버라이드 (2026-07-27 Dean: 승원 복습 60문항 전멸 방지 / 2026-08-03 Dean: 규현도 동일 — 리셋 후 풀 재팽창 시 전멸 방지)
@@ -810,6 +814,7 @@ async function buildTest(student, hist, opts){
      1회차(진단 직후): 진단 오답 전부(최대 DIAG_WRONG_CAP) — 랜덤/주기 없음
      2회차 이후: 오답 전부 + SR 도래(상한 SR_CAP, 취약 우선) + REVIEW_MIN까지 전범위 probe (합산 ≤ REVIEW_MAX) */
   let review = [];
+  let _mixFill = null;   // SR_MIX 적용 시 랜덤으로 채울 문항 수
   const revMax = _ro ? (_roCfg.reviewMax || 40)   // 복습만 보는 날 상한(2026-10-06 Dean: 40)
                : _eeOn ? (_ee.reviewMax === undefined ? 20 : _ee.reviewMax)   // 기말 내신모드: 능률보카 복습 20 (2026-11-20 Dean)
                : (_exSchool && _em.schoolNoReviewFrom && _todayKST >= _em.schoolNoReviewFrom) ? 0 : _exOn ? (_exCrew ? (_em.crewReviewMax || 40) : (_em.reviewMax || 20))            // 시험기간 상한(2026-09-14 Dean)
@@ -824,15 +829,34 @@ async function buildTest(student, hist, opts){
   const wrongs = due.filter(w=>w.streak===0).sort((a,b)=>b.miss-a.miss)
     .slice(0, isPostDiag ? CONFIG.DIAG_WRONG_CAP : revMax - _randRes);  // 남는 오답(miss 적은 순)은 다음 회차로 이월
   /* SR: 취약 단어 우선(낮은 streak, miss 많은 순, 연체 큰 순), 상한 SR_CAP */
-  const srs = isPostDiag ? [] :
+  let srs = isPostDiag ? [] :
     due.filter(w=>w.streak>0)
        .sort((a,b)=> a.streak-b.streak || b.miss-a.miss || (round-b.lastRound-iv(b)) - (round-a.lastRound-iv(a)))
        .slice(0, Math.min(CONFIG.SR_CAP, Math.max(0, revMax - wrongs.length)));
+  /* 자리 배분(SR_MIX, 2026-12-29): 총 자리 수(_T)는 기존 규칙 그대로 계산하고, 그 안의 구성만 바꿈 */
+  const _mx = CONFIG.SR_MIX;
+  const _mxOn = !!_mx && !isPostDiag && !_ro && !_eeOn && !_exOn && (_todayKST >= _mx.fromKST || hist.attempts.some(a => a.taken_at && kstDate(a.taken_at) >= _mx.lastTestFrom));
+  if(_mxOn && srs.length){
+    const _fill = Math.max(0, Math.min(revMax - (wrongs.length + srs.length),
+                    Math.max(Math.min(CONFIG.REVIEW_MIN, revMax) - (wrongs.length + srs.length), _randRes - srs.length)));
+    const _T = srs.length + _fill;
+    const _q2 = Math.ceil(_T/4), _q3 = Math.floor(_T/4), _q1 = _T - _q2 - _q3;
+    const _late = w => round - w.lastRound - iv(w);
+    const _sr = due.filter(w=>w.streak>0);
+    const _A = _sr.filter(w=>!w.known && w.streak===1).sort((a,b)=> b.miss-a.miss || _late(b)-_late(a));
+    const _B = _sr.filter(w=>!w.known && w.streak>=2).sort((a,b)=> _late(b)-_late(a) || b.miss-a.miss);
+    const _K = _sr.filter(w=>w.known).sort((a,b)=> _late(b)-_late(a));
+    const _pick = [..._A.slice(0,_q1), ..._B.slice(0,_q2), ..._K.slice(0,_q3)];
+    const _rnd = _q3 - Math.min(_q3, _K.length);   // 재확인할 단어가 모자란 만큼은 새 랜덤 몫으로 비워 둠
+    const _rest = [..._A.slice(_q1), ..._B.slice(_q2), ..._K.slice(_q3)];
+    srs = _pick.concat(_rest.slice(0, Math.max(0, _T - _rnd - _pick.length)));
+    _mixFill = _T - srs.length;
+  }
   const pickedIds = new Set([...wrongs, ...srs].map(w=>w.word_id));
 
   /* REVIEW_MIN까지 전범위 probe(한 번도 안 나온 단어)로 충전 — 첫 노출 정답이면 '원래 알던 단어'(3개월 뒤) */
   let randIds = [];
-  const needFill = Math.min(revMax - (wrongs.length + srs.length),
+  const needFill = _mixFill !== null ? _mixFill : Math.min(revMax - (wrongs.length + srs.length),
                             Math.max(Math.min(CONFIG.REVIEW_MIN, revMax) - (wrongs.length + srs.length), _randRes - srs.length));  // SR이 예약석을 다 못 채우면 probe로 충전
   if(!isPostDiag && needFill > 0){
     const allW = await selAll(() => sb.from("words").select("id").gte("unit", _uLo).lte("unit", _uHi).order("id"));  // 1000행 제한 회피(2026-10-21): 이전엔 1474단어 중 1000개만 랜덤 후보였음
