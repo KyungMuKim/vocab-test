@@ -234,6 +234,9 @@ const CONFIG = {
       "4b107ff7-80e8-48d1-ba52-afeefb7b6126": [96,832,336,603,563,450,999,100,515,1014,251,130,638,857,621,838,705,757,281,582,749,220,312,103,707,684,549,829,879,591,843,529,799,884,414,486,913,287,953,102,741,408,404,608,406,489,89,677,288,196]  /* 홍서연 7/7 */,
       "ba3bb4f6-acad-4041-a0ab-0afe6e5ac315": [733,1465,301,843,716,953,1046,439,390,113,478,1339,1463,555,1390,1459,323,190,1345,1421,850,1437,586,1423,1477,83,131,160,1514,639,841,141,701,627,1429,257,300,768,1431,826,608,471,1389,1368,635,842,118,99,17,1382]  /* 황서율 8/4 진단 50 */ },
     wordIds: [266,615,190,1281,64,1254,1222,1,394,631,534,1211,9,289,415,856,5,576,833,1273,14,1130,1337,115,501,915,1317,1115,662,383,198,1121,1338,1470,753,890,233,1230,872,819,1496,1267,987,1460,22,1064,1015,698,1118,732] },
+  /* ===== 첫 진단 재응시(DIAG_RETAKE_BY_ID, 2026-12-29 Dean): 날짜와 무관하게 지정 회차를 본인 첫 진단고사 단어 그대로 출제(신규·복습 없음) =====
+     그 회차 번호로 저장(new_units=[] · new_score/50)되고, 응시하면 회차가 넘어가 자동 소거 → 다음 시험은 정규 진도. 응시 뒤에도 항목을 지우지 말 것(기록 화면의 '진단고사' 표기에 쓰임). */
+  DIAG_RETAKE_BY_ID: { "833a6f7f-c047-4c66-89e0-1fe36d2ee112": { round: 18, wordIds: [890,1449,463,298,650,974,608,156,792,753,699,343,864,306,257,481,754,440,112,688,774,869,625,338,89,1364,829,986,1453,972,564,362,1482,1440,1390,492,49,161,1414,1380,146,1345,297,1469,1383,92,264,98,295,891] } },  // 안성민: 2026-07-12 첫 진단(21/50) 50단어 — 개인수업 재개, 성장 폭 측정
   EXAM_UNIT_MIN: 940,               // 이 값 이상 unit = 내신 단어장 세트 — SR/복습풀/probe에서 제외
   RECENT_WARN_MIN: 30,              // 최근 N분 내 응시 기록 있으면 경고
   EXCLUDE_NAMES: ["실험용","실험","테스트","test","딘","안성민","서승원","신지환","김준엽","김민서"]  // 반 통계에서 제외할 계정 (개인수업 학생 전원 — 2026-08-10 신지환·김준엽 추가, Dean: 둘 다 개인수업)
@@ -448,7 +451,8 @@ const isTueClass = d => (CONFIG.TUE_CLASSES || ["화"]).includes(d);
 /* 공통 진단고사 응시 기록 여부(2026-12-14): 지정 날짜(KST) · 신규 단원 없음 · 신규 문항 수 = 공통 단어 수 */
 const cdAllDates = c => [...new Set([...(c.dates||[]), ...Object.values(c.lateByName||{})])].sort();  // 공통 진단 응시일 전체(정규 날짜 + 학생별 지연 응시일, 2026-12-15)
 const isCommonDiagAtt = a => { const c = CONFIG.COMMON_DIAG; return !!(c && a && a.taken_at && ((a.new_units||[]).length === 0) && a.new_total === c.wordIds.length && cdAllDates(c).includes(kstDate(a.taken_at))); };
-const isDiag = a => ((a && (a.new_units||a.newUnits)) || []).length === 0 && (a.round===0 || a.round===undefined || a.diag === true || isCommonDiagAtt(a));
+const isDiagRetakeAtt = a => { const r = a && (CONFIG.DIAG_RETAKE_BY_ID||{})[a.student_id]; return !!(r && a.round === r.round && (a.new_units||[]).length === 0 && a.new_total === r.wordIds.length); };  // 첫 진단 재응시 기록(2026-12-29)
+const isDiag = a => ((a && (a.new_units||a.newUnits)) || []).length === 0 && (a.round===0 || a.round===undefined || a.diag === true || isCommonDiagAtt(a) || isDiagRetakeAtt(a));
 const roundLabel = a => isDiag(a) ? "진단고사" : (a.round === 0 ? "진단+신규" : (a.round)+"회차");
 const newLabel = a => isDiag(a) ? "진단" : "신규";
 
@@ -567,6 +571,15 @@ async function buildTest(student, hist, opts){
     if(_cde) err(_cde);
     const _cdi = shuffle(_cdw||[]).map(w => ({ word_id:w.id, en:w.en, ko:w.ko, unit:w.unit, type:"new" }));
     if(_cdi.length) return { round, newUnits: [], items: _cdi, review: [], diag: true, commonDiag: true, cdRetake: !!_cdOwn };
+  }
+
+  /* ===== 첫 진단 재응시(DIAG_RETAKE_BY_ID, 2026-12-29) ===== */
+  const _dr = (CONFIG.DIAG_RETAKE_BY_ID||{})[student.id];
+  if(_dr && !_opts.naesin && round === _dr.round){
+    const { data: _drw, error: _dre } = await sb.from("words").select("id,en,ko,unit").in("id", _dr.wordIds);
+    if(_dre) err(_dre);
+    const _dri = shuffle(_drw||[]).map(w => ({ word_id:w.id, en:w.en, ko:w.ko, unit:w.unit, type:"new" }));
+    if(_dri.length) return { round, newUnits: [], items: _dri, review: [], diag: true, commonDiag: true, cdRetake: true };
   }
 
   /* ===== 문장 빈칸 시험(CLOZE_BY_ID): 기간 내 응시는 전부 이 형식 — 문장 순서만 섞고, 한 문장의 빈칸들은 연달아 출제 ===== */
