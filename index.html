@@ -219,6 +219,7 @@ const CONFIG = {
   CLASS_PLAN: [ { date: "2026-12-28", classDays: ["7Har","7Stan"], units: [4,5] },
                 { date: "2026-12-29", classDays: ["8Har","8Stan"], units: [43,44] },
                 { date: "2026-12-31", classDays: ["8Har","8Stan"], units: [45] },     // 이 줄이 없으면 1/5 범위가 앞당겨져 오늘 45단원이 빠짐
+                { date: "2027-01-04", classDays: ["7Har","7Stan"], units: [6,7] },     // 2026-12-31: 주말에도 월요일 두 단원이 공부 페이지에 보이게
                 { date: "2027-01-05", classDays: ["8Har","8Stan"], units: [46,47] } ],
   /* ===== 공통 진단고사 (2026-12-14, Dean): 중1·중2 Har/Stan 첫 수업(12/14 월·12/15 화) =====
      dates(KST)에 classDays 학생이 시험을 열면 정규 시험 대신 wordIds 50단어(능률보카 1~60단원에서 한 번 뽑아 고정)를 출제 — 모두 같은 단어, 순서만 학생별로 섞임.
@@ -1798,7 +1799,7 @@ window.dashStudentHistory = async function(student){
 let STUDY_DATA = null;
 async function loadStudyData(){
   if(STUDY_DATA) return STUDY_DATA;
-  try{ const r = await fetch("study_data.json?v=20261021b"); STUDY_DATA = await r.json(); }
+  try{ const r = await fetch("study_data.json?v=20261231a"); STUDY_DATA = await r.json(); }
   catch(e){ STUDY_DATA = { units:{}, words:{} }; }
   try{ const E = await loadEE(); Object.assign(STUDY_DATA.units, E.units||{}); Object.assign(STUDY_DATA.words, E.words||{}); }catch(e){}   // 기말 내신 단어(예문·영영·어근·연상) 병합 (2026-11-20)
   return STUDY_DATA;
