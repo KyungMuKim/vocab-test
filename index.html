@@ -226,7 +226,8 @@ const CONFIG = {
      기존 학생은 그 회차 번호(N회차)로, 응시 0건인 신규 학생은 0회차로 저장(new_units=[] · 전 문항 item_type "new" → new_score/50).
      한 번 응시하면(isCommonDiagAtt) 다시 나오지 않고 정규 흐름으로 복귀. dates 가 지나면 자동 소거. 반 통계는 공통 진단 응시자끼리(같은 반) 비교.
      "화"는 실험용 계정 미리보기용. 내신 배너(EXAM_EE.bannerSchools)로 들어온 응시는 이 분기를 건너뜀. */
-  COMMON_DIAG: { dates: ["2026-12-14","2026-12-15"], classDays: ["7Har","7Stan","8Har","8Stan","화"],
+  COMMON_DIAG: { newcomerFrom: "2027-01-02",  /* 2027-01-02 Dean: 앞으로 합류하는 모든 학생의 첫 시험(응시 0건) = 공통 50단어. 날짜·반·이름 등록 불필요(워드마스터 반만 제외). 이 날짜 이후의 0회차 진단은 공통 진단으로 집계 */
+    dates: ["2026-12-14","2026-12-15"], classDays: ["7Har","7Stan","8Har","8Stan","화"],
     lateByName: { "김규현":"2026-12-24" /* 2026-12-22 Dean: 오늘 결석 → 12/24(목) 본인 첫 진단 50 */, "임아인":"2026-12-22" /* 2026-12-22 Dean: 8Stan 신규, 오늘 첫 수업 → 다른 신규생과 같은 공통 50 */, "이은솔":"2026-12-22", "주현우":"2026-12-22" /* 2026-12-22 Dean: 12/17도 미응시 → 오늘(12/22 화) 본인 첫 진단 50단어 재응시. 김규현은 12/22 결석이라 제외 */, "박지수":"2026-12-17" /* 2026-12-17 Dean: 박지수(8Har 신규)도 12/15 결석 → 오늘 공통 50단어 진단, 39단원 건너뜀 */ }, lateSkipUnits: { "2026-12-17": [39], "2026-12-22": [39,40,41], "2026-12-24": [39,40,41,42] } /* 진단 응시일별 건너뛸 단원 = 그날까지 반이 본 신규(2026-12-22 Dean: 진도는 반과 맞춤). 12/22 응시 → 12/24=[42], 12/24 응시 → 12/29=[43,44] */,  /* 2026-12-15 Dean: 신서중 3명은 화요일(12/15) 결석 → 12/17(목)에 일반 시험을 열면 진단(본인 첫 진단 50단어). 그 전에 이미 응시했으면 건너뜀 */
     /* 2026-12-15 Dean: 기존 26중1 Stan 10명은 공통 50단어 대신 각자 "첫 진단고사" 때 본 50단어를 그대로 재응시(성장 폭 추적). 신규 합류 학생은 wordIds(공통 50) 그대로. 반 통계는 재응시끼리·공통끼리 따로 비교 */
     wordIdsById: {
@@ -457,7 +458,7 @@ const kstDate = t => new Date(new Date(t).getTime() + 9*3600*1000).toISOString()
 const isTueClass = d => (CONFIG.TUE_CLASSES || ["화"]).includes(d);
 /* 공통 진단고사 응시 기록 여부(2026-12-14): 지정 날짜(KST) · 신규 단원 없음 · 신규 문항 수 = 공통 단어 수 */
 const cdAllDates = c => [...new Set([...(c.dates||[]), ...Object.values(c.lateByName||{})])].sort();  // 공통 진단 응시일 전체(정규 날짜 + 학생별 지연 응시일, 2026-12-15)
-const isCommonDiagAtt = a => { const c = CONFIG.COMMON_DIAG; return !!(c && a && a.taken_at && ((a.new_units||[]).length === 0) && a.new_total === c.wordIds.length && cdAllDates(c).includes(kstDate(a.taken_at))); };
+const isCommonDiagAtt = a => { const c = CONFIG.COMMON_DIAG; return !!(c && a && a.taken_at && ((a.new_units||[]).length === 0) && a.new_total === c.wordIds.length && (cdAllDates(c).includes(kstDate(a.taken_at)) || (!!c.newcomerFrom && a.round === 0 && kstDate(a.taken_at) >= c.newcomerFrom))); };
 const isDiagRetakeAtt = a => { const r = a && (CONFIG.DIAG_RETAKE_BY_ID||{})[a.student_id]; return !!(r && a.round === r.round && (a.new_units||[]).length === 0 && a.new_total === r.wordIds.length); };  // 첫 진단 재응시 기록(2026-12-29)
 const isDiag = a => ((a && (a.new_units||a.newUnits)) || []).length === 0 && (a.round===0 || a.round===undefined || a.diag === true || isCommonDiagAtt(a) || isDiagRetakeAtt(a));
 const roundLabel = a => isDiag(a) ? "진단고사" : (a.round === 0 ? "진단+신규" : (a.round)+"회차");
@@ -572,7 +573,8 @@ async function buildTest(student, hist, opts){
 
   /* ===== 공통 진단고사(COMMON_DIAG, 2026-12-14): 지정 날짜·지정 반은 고정 50단어 — 이미 응시했으면 건너뜀 ===== */
   const _cd = CONFIG.COMMON_DIAG;
-  if(_cd && !_opts.naesin && !_wm && (_cd.dates.includes(kstDate(Date.now())) || (_cd.lateByName||{})[student.name] === kstDate(Date.now())) && _cd.classDays.includes(student.class_day) && !hist.attempts.some(isCommonDiagAtt)){
+  const _cdNew = !!(_cd && _cd.newcomerFrom && !hist.attempts.length && kstDate(Date.now()) >= _cd.newcomerFrom);   // 신규 합류 학생의 첫 시험(2027-01-02)
+  if(_cd && !_opts.naesin && !_wm && (_cdNew || ((_cd.dates.includes(kstDate(Date.now())) || (_cd.lateByName||{})[student.name] === kstDate(Date.now())) && _cd.classDays.includes(student.class_day))) && !hist.attempts.some(isCommonDiagAtt)){
     const _cdOwn = (_cd.wordIdsById||{})[student.id];   // 기존 학생: 본인 첫 진단 50단어 재응시(2026-12-15)
     const { data: _cdw, error: _cde } = await sb.from("words").select("id,en,ko,unit").in("id", _cdOwn || _cd.wordIds);
     if(_cde) err(_cde);
@@ -910,7 +912,7 @@ async function roundStats(att, day){
   if(_isCD){
     const _cdc = CONFIG.COMMON_DIAG, _ds = cdAllDates(_cdc);
     ({ data: peers, error } = await sb.from("attempts").select(_sel)
-      .gte("taken_at", _ds[0] + "T00:00:00+09:00").lte("taken_at", _ds[_ds.length-1] + "T23:59:59+09:00").eq("new_total", _cdc.wordIds.length));
+      .gte("taken_at", _ds[0] + "T00:00:00+09:00").lte("taken_at", (_cdc.newcomerFrom ? "2999-12-31" : _ds[_ds.length-1]) + "T23:59:59+09:00").eq("new_total", _cdc.wordIds.length));
     if(peers) peers = peers.filter(isCommonDiagAtt);
   } else {
     ({ data: peers, error } = await sb.from("attempts").select(_sel).eq("round", att.round));
